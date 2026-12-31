@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { WitnessVerificationJSON } from "../types";
 
+  let { onverified }: { onverified?: (bundle: unknown, report: WitnessVerificationJSON) => void } = $props();
   let report = $state.raw<WitnessVerificationJSON | null>(null);
   let name = $state("");
   let busy = $state(false);
@@ -8,13 +9,18 @@
   async function verify(file?: File) {
     if (!file || busy) return;
     name = file.name;
+    if (report) onverified?.(null, report);
     report = null;
     busy = true;
     error = "";
     try {
       const { maxBytes, verifyWitnessBundle } = await import("./verifyWitnessBundle");
       if (file.size > maxBytes) error = "The file exceeds 128 MiB.";
-      else report = verifyWitnessBundle(await file.text());
+      else {
+        const text = await file.text();
+        report = verifyWitnessBundle(text);
+        if (report.status === "PASS" || report.status === "FAIL_CLAIM") onverified?.(JSON.parse(text), report);
+      }
     } catch {
       error = "Could not read this file. Choose a Drowse witness JSON file.";
     } finally {

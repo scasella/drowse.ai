@@ -14,6 +14,77 @@ const identity = { model_source_fingerprint: "a".repeat(64), loaded_model_finger
 const { capture, result } = await runModelXray(ctx);
 const bundle = sealWitnessBundle(capture,identity,{ claims: [{ id: "all", metric: "n_checks", op: "==", threshold: 7, claimed_value: 7 }] });
 
+function session(loom = { revision: 3 }, context = ctx) {
+  const store = new BrowserWitness();
+  return (method, body, service = "witness") => store.request(context, loom, identity, { service, method, args: [body] });
+}
+
+test("uploaded X-Ray replays the recorded checks, order, seed and token limit from a snapshot", async () => {
+  const run = await runModelXray(ctx, { checks: ["numeric_canaries", "bos_eos_bleed"], seed: 37, max_tokens: 9 });
+  const exported = sealWitnessBundle(run.capture, identity, {
+    claims: [{ id: "all", metric: "n_checks", op: "==", threshold: 7, claimed_value: 2 }],
+  });
+  const uploaded = JSON.parse(JSON.stringify(exported));
+  const invoke = session();
+  const ticket = await invoke("openAudit", { bundle: uploaded });
+  assert.equal(ticket.bundle_sha256, exported.bundle_sha256);
+  assert.equal(ticket.workspace_revision, null);
+  assert.equal(ticket.read_only, true);
+  uploaded.files["receipts.jsonl"] = "";
+  const audit = { audit_id: ticket.audit_id };
+  assert.equal((await invoke("verify", audit)).status, "FAIL_CLAIM");
+  const replay = await invoke("replay", audit);
+  assert.equal(replay.total, 2);
+  assert.equal(replay.exact_match_rate, 1);
+  assert.equal(replay.max_metric_drift, 0);
+});
+
+test("uploaded custom Loom bundle replays its saved generation plan in a fresh session", async () => {
+  const plan = { input: { kind: "raw", prompt: "Count" }, sampling: { max_tokens: 1, seed: 42 } };
+  const node = { id: "n", role: "assistant", text: "one", recipe: { seed: 42 }, raw_token_ids: [1],
+    tokens: [{ logprob: -2 }], aggregate_readings: { confidence: 0.75 } };
+  const capture = session({ revision: 1, witnessPath: () => [{ node, plan }] });
+  const sealed = await capture("seal", { include_bundle: true });
+  const invoke = session(undefined, { ...ctx, generation: {
+    streamGeneration(fresh) {
+      assert.deepEqual(fresh.input, plan.input);
+      assert.deepEqual(fresh.sampling, plan.sampling);
+      return ctx.generation.streamGeneration(fresh);
+    },
+  } });
+  const { audit_id } = await invoke("openAudit", { bundle: JSON.parse(JSON.stringify(sealed.bundle)) });
+  assert.deepEqual(await invoke("replay", { audit_id }), { total: 1, exact_matches: 1, exact_match_rate: 1,
+    max_logprob_drift: 0, max_metric_drift: 0, max_logit_drift: null });
+});
+
+test("invalid uploads cannot open an audit or leave a retained bundle", async () => {
+  const invoke = session();
+  const bad = structuredClone(bundle);
+  bad.files["receipts.jsonl"] += "\n";
+  await assert.rejects(invoke("openAudit", { bundle: bad }), /Bundle digest mismatch/);
+  await assert.rejects(invoke("openAudit", { bundle_sha256: bad.bundle_sha256 }), /Unknown or expired/);
+  const dev_hashes = JSON.parse(bundle.files["split_lockbox.json"]).eval_hashes;
+  const leaked = sealWitnessBundle(capture, identity, { split_lockbox: { dev_hashes } });
+  await assert.rejects(invoke("openAudit", { bundle: leaked }), /Evaluation overlap/);
+});
+
+test("a valid upload from a different loaded model cannot replay", async () => {
+  const other = sealWitnessBundle(capture, { ...identity, loaded_model_fingerprint: "c".repeat(64) });
+  const invoke = session();
+  const { audit_id } = await invoke("openAudit", { bundle: other });
+  await assert.rejects(invoke("replay", { audit_id }), /Loaded model differs from the witness/);
+});
+
+test("an envelope needs its original session, even after reopening the export", async () => {
+  const local = session(), remote = session();
+  const { result_id } = await local("envelope", { capture: true, selector: "bright", prompts: ["Hello"], alphas: [0,1] }, "verify");
+  const { bundle } = await local("seal", { result_id, include_bundle: true });
+  const { audit_id } = await remote("openAudit", { bundle });
+  await assert.rejects(remote("replay", { audit_id }), /This protocol can only be replayed in the session that captured it/);
+  const reopened = await local("openAudit", { bundle });
+  assert.equal((await local("replay", { audit_id: reopened.audit_id })).exact_match_rate, 1);
+});
+
 test("seven live checks, KV singleton parity, probe reading and sealed replay", async () => {
   assert.equal(Object.keys(result.checks).length,7);
   for (const check of Object.values(result.checks)) assert.equal(check.status,"ok");
@@ -107,8 +178,7 @@ test("forged output-head skip with measurements, invented reasons and duplicate 
 });
 
 test("WebMCP ticket blocks direct tools, queued mutations and fresh experiments, signs a detached receipt", async () => {
-  const store = new BrowserWitness(), loom = { revision: 3 };
-  const invoke = (method,body) => store.request(ctx,loom,identity,{ service: "witness", method, args: [body] });
+  const invoke = session();
   const witness = Object.fromEntries(["openAudit","verify","sign","xray","seal","replay"].map(k => [k,body => invoke(k,body)]));
   const runtime = { mode: "browser", witness, verify: {} };
   const adapter = new WebMcpAdapter({ provider: null, context: signal => ({ signal,runtime }), revision: () => "3:v" });

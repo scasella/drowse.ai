@@ -1,14 +1,19 @@
 <script lang="ts">
   import { runtimeClient } from "../lib/runtime/client";
   import { describeError } from "../lib/runtime/errors";
-  import type { ModelXRayJSON } from "../lib/types";
+  import type { ModelXRayJSON, WitnessReplayJSON } from "../lib/types";
   import OfflineVerifier from "../lib/witness/OfflineVerifier.svelte";
 
   let { ready }: { ready: boolean } = $props();
   let report = $state.raw<ModelXRayJSON | null>(null);
-  let busy = $state(false);
+  let job = $state("");
+  let busy = $derived(!!job);
   let message = $state("");
-  let digest = $state("");
+  let sealedDigest = $state("");
+  let replayReport = $state.raw<WitnessReplayJSON | null>(null);
+  let uploadedBundle = $state.raw<unknown>(null);
+  let uploadedReplay = $state.raw<WitnessReplayJSON | null>(null);
+  let uploadedError = $state("");
   const titles: Record<string,string> = {
     unembedding_glitches: "Output head outliers", bos_eos_bleed: "Document boundary",
     favorite_collapse: "Favorite choices", split_brain_probe: "Recall and rule tracking",
@@ -24,17 +29,18 @@
 
   async function run() {
     if (!ready || busy || !runtimeClient.witness) return;
-    busy = true;
-    message = digest = "";
+    job = "run";
+    message = sealedDigest = "";
+    replayReport = null;
     report = null;
     try { report = await runtimeClient.witness.xray({}); }
     catch (error) { message = describeError(error); }
-    finally { busy = false; }
+    finally { job = ""; }
   }
 
   async function download() {
     if (busy || !report || !runtimeClient.witness) return;
-    busy = true;
+    job = "download";
     message = "";
     try {
       const seal = await runtimeClient.witness.seal({ result_id: report.result_id, include_bundle: true });
@@ -44,17 +50,51 @@
       link.download = seal.filename;
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 30_000);
-      digest = seal.bundle_sha256;
+      sealedDigest = seal.bundle_sha256;
     } catch (error) { message = describeError(error); }
-    finally { busy = false; }
+    finally { job = ""; }
+  }
+
+  async function replay(source: "xray" | "upload") {
+    const witness = runtimeClient.witness;
+    if (!ready || busy || !witness) return;
+    const upload = source === "upload";
+    const bundle = uploadedBundle;
+    job = source;
+    try {
+      if (upload) {
+        uploadedError = "";
+        uploadedReplay = null;
+      } else {
+        message = "";
+        replayReport = null;
+        if (!sealedDigest && report) sealedDigest = (await witness.seal({ result_id: report.result_id })).bundle_sha256;
+      }
+      const { audit_id } = await witness.openAudit(upload ? { bundle } : { bundle_sha256: sealedDigest });
+      const result = await witness.replay({ audit_id });
+      if (!upload) replayReport = result;
+      else if (bundle === uploadedBundle) uploadedReplay = result;
+    } catch (error) {
+      if (!upload) message = describeError(error);
+      else if (bundle === uploadedBundle) uploadedError = describeError(error);
+    } finally { job = ""; }
   }
 </script>
+
+{#snippet rerun(source: "xray" | "upload", r: WitnessReplayJSON | null)}
+  <button class="dw-quiet" type="button" disabled={!ready || busy} onclick={() => replay(source)}>
+    {job === source ? "Replaying…" : "Re-run on my GPU"}
+  </button>
+  {#if r}
+    <p role="status">Exact matches {r.exact_matches}/{r.total} ({(100*r.exact_match_rate).toFixed(1)}%) · max logprob drift {r.max_logprob_drift.toPrecision(3)} · max metric drift {r.max_metric_drift.toPrecision(3)}</p>
+  {/if}
+{/snippet}
 
 <section class="witness" aria-label="Model X-Ray & Witness">
   <h3>Model X-Ray &amp; Witness</h3>
   <p>Check the loaded model’s output weights, preferences, recall and steering. The scan can take several minutes.</p>
   <button type="button" class="dw-button" disabled={!ready || busy || !runtimeClient.witness} onclick={run}>
-    {busy && !report ? "Running checks…" : "Run 7-Point Model X-Ray"}
+    {job === "run" ? "Running checks…" : "Run 7-Point Model X-Ray"}
   </button>
   {#if message}<p role="alert">{message}</p>{/if}
   {#if report}
@@ -68,10 +108,15 @@
       {/each}
     </div>
     <p>The bundle includes prompts, model outputs and steering programs. Review it before sharing.</p>
-    <button class="dw-quiet" type="button" disabled={busy} onclick={download}>{busy ? "Sealing…" : "Download Witness Bundle JSON"}</button>
-    {#if digest}<p>SHA-256 · {digest}</p>{/if}
+    <button class="dw-quiet" type="button" disabled={busy} onclick={download}>{job === "download" ? "Sealing…" : "Download Witness Bundle JSON"}</button>
+    {@render rerun("xray", replayReport)}
+    {#if sealedDigest}<p>SHA-256 · {sealedDigest}</p>{/if}
   {/if}
-  <OfflineVerifier />
+  <OfflineVerifier onverified={bundle => { uploadedBundle = bundle; uploadedReplay = null; uploadedError = ""; }} />
+  {#if uploadedBundle}
+    {@render rerun("upload", uploadedReplay)}
+    {#if uploadedError}<p role="alert">{uploadedError}</p>{/if}
+  {/if}
 </section>
 
 <style>

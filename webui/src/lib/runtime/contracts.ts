@@ -918,7 +918,7 @@ export interface RuntimeWitnessService {
     claims?: { id: string; metric: string; op: ">=" | "<=" | ">" | "<" | "=="; threshold: number; claimed_value: number }[];
     split_lockbox?: { dev_hashes?: string[]; eval_hashes?: string[]; excluded_hashes?: string[] };
   }): Promise<WitnessSealJSON>;
-  openAudit(body: { bundle_sha256: string } | { workspace_revision: number }): Promise<AuditTicketJSON>;
+  openAudit(body: { bundle_sha256: string } | { workspace_revision: number } | { bundle: unknown }): Promise<AuditTicketJSON>;
   verify(body: { audit_id: string }): Promise<WitnessVerificationJSON>;
   replay(body: { audit_id: string }): Promise<WitnessReplayJSON>;
   sign(body: { audit_id: string; auditor_id: string; model: string; verdict: "APPROVED" | "VETOED"; findings: string[] }): Promise<AttestationJSON>;

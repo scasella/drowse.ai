@@ -6,6 +6,7 @@ import type { AuditTicketJSON, TemplateDetail, WitnessReplayJSON } from "../../.
 import { ensure, recompute, same, type Receipt } from "../../../lib/witness/metrics";
 import { canonical, checkedEvidence, digest, evaluationHashes, inventory, maxBytes, recordProgram, verifyWitnessBundle,
   type Evidence, type SealOptions, type WitnessBundle } from "../../../lib/witness/verifyWitnessBundle";
+import { backendError } from "../browserBackendSession";
 import type { BrowserLoomRuntime } from "../browserLoom";
 import type { CompiledMelatoninSteering, MelatoninGenerationPlan } from "./melatoninGeneration";
 import { evidence, generate, runCounterbalanced, runEnvelope, runNullTest, type ResearchContext } from "./browserVerify";
@@ -75,6 +76,16 @@ function drift(a: unknown, b: unknown): number {
 
 export async function replayWitness(ctx: ResearchContext, bundle: WitnessBundle, request?: RuntimeServiceRequest) {
   const old = checkedEvidence(bundle);
+  if (!request && old.protocol === "xray") {
+    const first = old.receipts[0];
+    request = { service: "witness", method: "xray", args: [{
+      checks: old.receipts.map(r => String(r.item_id)),
+      seed: Number(first?.seed ?? 0), max_tokens: Number(first?.max_tokens ?? 24),
+    }] };
+  }
+  if (!request && old.protocol !== "custom") {
+    throw backendError("WITNESS_SESSION_REQUIRED", "This protocol can only be replayed in the session that captured it");
+  }
   const report: WitnessReplayJSON = { total: 0, exact_matches: 0, exact_match_rate: 0,
     max_logprob_drift: 0, max_metric_drift: 0, max_logit_drift: null };
   function compare(a: Receipt, b: Receipt) {
@@ -117,6 +128,7 @@ export async function replayWitness(ctx: ResearchContext, bundle: WitnessBundle,
 class Retained<T> {
   private entries = new Map<string,{ value: T; bytes: number }>();
   private size = 0;
+  has(key: string) { return this.entries.has(key); }
   put(key: string, value: T) {
     const bytes = new TextEncoder().encode(JSON.stringify(value)).length;
     ensure(bytes <= maxBytes,"Experiment exceeds witness size limit");
@@ -168,10 +180,20 @@ export class BrowserWitness {
     if (req.method === "seal") return seal(body);
     if (req.method === "openAudit") {
       const input = req.args[0] as Parameters<RuntimeWitnessService["openAudit"]>[0];
-      const workspace_revision = "workspace_revision" in input ? input.workspace_revision : null;
-      ensure(workspace_revision === null || revision === workspace_revision,"Workspace revision changed");
-      const bundle_sha256 = "bundle_sha256" in input ? input.bundle_sha256 : seal({}).bundle_sha256;
-      this.bundles.get(bundle_sha256);
+      let workspace_revision: number | null = null;
+      let bundle_sha256: string;
+      if ("bundle" in input) {
+        const bundle = input.bundle as WitnessBundle;
+        checkedEvidence(bundle);
+        bundle_sha256 = bundle.bundle_sha256;
+        // Reopening a local export must preserve its original request and template.
+        if (!this.bundles.has(bundle_sha256)) this.bundles.put(bundle_sha256, { bundle: structuredClone(bundle) });
+      } else {
+        workspace_revision = "workspace_revision" in input ? input.workspace_revision : null;
+        ensure(workspace_revision === null || revision === workspace_revision,"Workspace revision changed");
+        bundle_sha256 = "bundle_sha256" in input ? input.bundle_sha256 : seal({}).bundle_sha256;
+        this.bundles.get(bundle_sha256);
+      }
       const ticket = { audit_id: "drowse_audit_v1" + crypto.randomUUID(), workspace_revision, bundle_sha256, read_only: true };
       this.tickets.set(ticket.audit_id,ticket);
       if (this.tickets.size > 1024) this.tickets.delete(this.tickets.keys().next().value!);
@@ -184,7 +206,9 @@ export class BrowserWitness {
     if (req.method === "verify") return verifyWitnessBundle(bundle);
     if (req.method === "replay") {
       const manifest = JSON.parse(bundle.files["manifest.json"]);
-      ensure(manifest.loaded_model_fingerprint === identity.loaded_model_fingerprint, "Loaded model differs from the witness");
+      if (manifest.loaded_model_fingerprint !== identity.loaded_model_fingerprint) {
+        throw backendError("WITNESS_MODEL_MISMATCH", "Loaded model differs from the witness");
+      }
       return replayWitness({ ...ctx, system: system ?? null, template: template ? async () => template : ctx.template },bundle,request);
     }
     ensure(req.method === "sign","Read-only audit");
