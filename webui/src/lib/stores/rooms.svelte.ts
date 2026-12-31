@@ -48,6 +48,7 @@ export const ROOM_SECTIONS: Partial<Record<Room, readonly RoomSection[]>> = {
     { value: "lenses", label: "Lenses", drawer: null, does: "Fit or fetch a lens", keywords: "fit a lens fetch a lens jacobian j-lens r-lens s-lens sources" },
     { value: "build", label: "Build", drawer: "manifold_builder", does: "Build a probe", keywords: "create a concept or scale extract author discover vector manifold fit" },
     { value: "packs", label: "Packs", drawer: "manifold_pack", does: "Install a pack", keywords: "packs manage downloaded controls download hub huggingface catalog search installed" },
+    { value: "compile", label: "Compile", drawer: null, does: "Compile a probe into a scanner", keywords: "distill scanner teacher fidelity" },
     { value: "combine", label: "Combine", drawer: "manifold_merge", does: "Combine probes", keywords: "merge union corpora concepts response controls" },
     { value: "templates", label: "Templates", drawer: "template_lab", does: "Test a prompt template", keywords: "templates score completion slot restricted choice" },
     { value: "roles", label: "Roles", drawer: "cast", does: "Set up a role", keywords: "roles cast speaker behavior guidance" },
@@ -65,6 +66,7 @@ export const ROOM_SECTIONS: Partial<Record<Room, readonly RoomSection[]>> = {
  *  catalog, which needs a runtime that reads units. */
 export function sectionShown(row: RoomSection): boolean {
   const client = getRuntimeClient();
+  if (row.value === "compile") return !!client.compiler;
   if (row.drawer === null) return row.value !== "units" || unitReadsAvailable(client);
   if (client.mode === "http" && row.drawer === "local_runtime") return false;
   if (client.mode !== "http" && (row.drawer === "health" || row.drawer === "session_admin")) return false;

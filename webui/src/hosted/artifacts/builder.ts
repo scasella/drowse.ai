@@ -1,6 +1,7 @@
 import { zipSync } from "fflate";
-import { validateDrowseArchive } from "./drowseArchive";
+import { validateDrowseArchive, anchorFiles } from "./drowseArchive";
 import {
+  type PortableAnchors, ANCHOR_PATHS,
   DROWSE_ARCHIVE_MANIFEST_MAX_BYTES,
   DROWSE_ARCHIVE_MAX_ENTRIES,
   DROWSE_ARCHIVE_MAX_FILE_BYTES,
@@ -9,6 +10,7 @@ import {
 } from "./types";
 
 export interface BuildDrowseArchiveInput {
+  anchors?: PortableAnchors;
   primary: string;
   template: string | null;
   producerVersion: string;
@@ -20,6 +22,7 @@ const ZIP_EPOCH = new Date("1980-01-02T12:00:00Z");
 export const DROWSE_ARCHIVE_IN_MEMORY_BUILD_MAX_BYTES = 64 * 1024 * 1024;
 
 export async function buildDrowseArchive(input: BuildDrowseArchiveInput): Promise<Blob> {
+  if (input.anchors) input = { ...input, files: { ...input.files, ...anchorFiles(input.anchors) } };
   const paths = Object.keys(input.files).sort();
   if (paths.length === 0 || paths.length + 1 > DROWSE_ARCHIVE_MAX_ENTRIES) {
     throw new DrowseArchiveError(
@@ -47,7 +50,8 @@ export async function buildDrowseArchive(input: BuildDrowseArchiveInput): Promis
   }
   // drowse 6.1's pack.json: the closure and its provenance, no per-entry digests.
   const manifest: DrowseArchivePackManifest = {
-    format_version: 1,
+    format_version: input.anchors ? 2 : 1,
+    ...(input.anchors ? { portable_anchors: ANCHOR_PATHS } : {}),
     kind: "drowse-manifold",
     producer: { name: "drowse", version: input.producerVersion },
     primary: input.primary,

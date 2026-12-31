@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ProbeHistory from "./rack/ProbeHistory.svelte";
   // The probes, as rows (the Instruments canvas): the unit probes first (a neuron or a head;
   // UnitProbeCard), then the geometry probes, flat ones (a concept axis, a flat fan like personas)
   // and curved ones (a fitted surface like emotions), sorted by name, value or change. Beneath them:
@@ -85,7 +86,7 @@
       {#each probes as name (name)}
         {@const entry = probeEntryForDisplay(name)}
         {#if entry}
-          <div role="listitem"><ProbeCard {name} {entry} /></div>
+          <div role="listitem"><ProbeCard {name} {entry} /><ProbeHistory {name} /></div>
         {/if}
       {/each}
     </div>

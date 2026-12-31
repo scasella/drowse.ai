@@ -120,7 +120,7 @@ export function randomSource(seed: number) {
     y ^= (y << 15) & 0xefc60000;
     return (y ^ (y >>> 18)) >>> 0;
   }
-  return { draw: () => ((next() >>> 5) * 67108864 + (next() >>> 6)) / 2 ** 53, bit: () => next() >>> 31 };
+  return { uint32: next, draw: () => ((next() >>> 5) * 67108864 + (next() >>> 6)) / 2 ** 53, bit: () => next() >>> 31 };
 }
 
 export function multi(rows: Receipt[]) {

@@ -33,6 +33,8 @@ export type GenerationInput =
 
 /** One generation: `P` is the compiled steering the engine runs. */
 export interface GenerationPlan<P = unknown> extends SteeringPositionSelection {
+  reflexes?: import("../../lib/types").ReflexSpec[];
+  forceGeometry?: boolean;
   input: GenerationInput;
   sampling?: WSSampling | null;
   thinking?: boolean | null;
@@ -139,6 +141,7 @@ export interface RuntimeCapabilities {
 }
 
 export interface GenerationResult {
+  reflex_events?: import("../../lib/types").ReflexEvent[];
   text: string;
   thinkingText: string | null;
   tokens: number;
@@ -161,6 +164,7 @@ export interface ThinkingProfile {
 }
 
 export type TerminalReason =
+  | "reflex_stop"
   | "eos"
   | "stop_sequence"
   | "external_stop"
@@ -597,6 +601,7 @@ function prefixRows(
 
 /** drowse's closed `FinishReason` for a terminal reason (an external stop is `cancelled`). */
 export function finishReasonFor(terminalReason: TerminalReason): FinishReason {
+  if (terminalReason === "reflex_stop") return "reflex_stop";
   if (terminalReason === "length") return "length";
   if (terminalReason === "stop_sequence") return "stop_sequence";
   if (terminalReason === "external_stop") return "cancelled";

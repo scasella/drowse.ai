@@ -131,6 +131,7 @@ export const MUTATING_RUNTIME_METHODS = Object.freeze({
 export function mutatesPersistedHostedSession(
   request: RuntimeServiceRequest,
 ): boolean {
+  if (request.service === "compiler") return request.method === "backfill";
   if (request.service === "sessions") {
     return MUTATING_RUNTIME_METHODS.sessions.includes(request.method);
   }

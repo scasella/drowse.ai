@@ -10,6 +10,15 @@ export async function runServiceActionCases({ server, tools, validateInput, JobR
   const arena = { ...scan, positive: "yes", negative: "no", alpha: 0.25 };
   const ticket = { audit_id: "ticket" };
   const cases = {
+    drowse_compile_probe: [{ selector:"warm", texts:["a","b","c","d"], layer_band:"middle" }, "compiler.distill", undefined, "browser"],
+    drowse_backfill_probe: [{ name:"warm", leaf_node_id:"a" }, "compiler.backfill", ["warm",{ leaf_node_id:"a" }], "browser"],
+    drowse_probe_divergence: [{ node_id:"a", probe_name:"warm" }, "compiler.divergence", undefined, "browser"],
+    drowse_export_anchors: [{ name:"local/example" }, "platonic.exportAnchors", undefined, "browser"],
+    drowse_platonic_transfer: [{ name:"local/example" }, "platonic.transfer", undefined, "browser"],
+    drowse_export_circuit: [{ units:["L0/Q0"], probe_prompts:["Ready?"] }, "platonic.exportCircuit", undefined, "browser"],
+    drowse_transfer_circuit: [{ signature:{ source_model_id:"test", n_layers:1, probe_prompts:[{ prompt:"Ready?" }],
+      units:[{ unit:"L0/Q0",kind:"head",relative_depth:0,profile:[1],effect_sign:1 }],effect_sign:1 },
+      contrast_items:[{ prompt:"Now?" }] }, "platonic.transferCircuit", undefined, "browser"],
     drowse_run_envelope: [scan, "verify.envelope", [{ ...scan, capture: true }], "browser"],
     drowse_run_null_test: [arena, "verify.nullTest", [{ ...arena, capture: true }], "browser"],
     drowse_run_xray: [{ seed: 3 }, "witness.xray", undefined, "browser"],

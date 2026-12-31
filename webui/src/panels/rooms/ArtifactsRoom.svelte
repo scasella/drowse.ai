@@ -1,4 +1,7 @@
 <script lang="ts">
+  import Compile from "./artifacts/Compile.svelte";
+  import LocalServerCapabilitiesNote from "../../hosted/ui/LocalServerCapabilitiesNote.svelte";
+  import { runtimeClient as client } from "../../lib/runtime/client";
   // The Artifacts room (#/artifacts): where what the dashboard reads and steers with is fitted,
   // fetched, built and installed, in the dashboard's order of priority. Its sections
   // (ROOM_SECTIONS.artifacts) are the neuron-lens unit catalog, the lenses, the probe tools (build,
@@ -11,7 +14,10 @@
   import LensSources from "./artifacts/LensSources.svelte";
   import SaeSources from "./artifacts/SaeSources.svelte";
 
-  const panels: Readonly<Record<string, Component>> = { units: UnitCatalog, lenses: LensSources, saes: SaeSources };
+  const panels: Readonly<Record<string, Component>> = { compile: Compile, units: UnitCatalog, lenses: LensSources, saes: SaeSources };
 </script>
 
 <RoomSections room="artifacts" {panels} />
+{#if client.mode === "browser" && !client.adapters && !client.memory}
+  <LocalServerCapabilitiesNote />
+{/if}

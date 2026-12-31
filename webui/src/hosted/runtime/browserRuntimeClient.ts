@@ -331,6 +331,8 @@ export class BrowserRuntimeClient implements RuntimeClient {
   readonly manifolds: RuntimeManifoldsService;
   readonly templates: RuntimeTemplatesService;
   readonly tree: RuntimeTreeService;
+  readonly compiler: NonNullable<RuntimeClient["compiler"]>;
+  readonly platonic: NonNullable<RuntimeClient["platonic"]>;
   readonly verify: NonNullable<RuntimeClient["verify"]>;
   readonly witness: NonNullable<RuntimeClient["witness"]>;
   readonly instruments: RuntimeInstrumentsService;
@@ -350,10 +352,17 @@ export class BrowserRuntimeClient implements RuntimeClient {
     this.manifolds = serviceProxy(transport, "manifolds");
     this.templates = serviceProxy(transport, "templates");
     this.tree = serviceProxy(transport, "tree");
+    this.compiler = serviceProxy(transport, "compiler");
+    this.platonic = serviceProxy(transport, "platonic");
     this.verify = serviceProxy(transport, "verify");
     this.witness = serviceProxy(transport, "witness");
     this.instruments = serviceProxy(transport, "instruments");
     this.events = eventChannel;
+  }
+
+  /** Use the same correlated stream and completion journal as the composer. */
+  generate(request: Extract<WSClientMessage, { type: "generate" | "submit" }>): void {
+    this.events.send(request);
   }
 
   async dispose(): Promise<void> {
@@ -569,7 +578,7 @@ function serviceProxy<T extends object>(
           "request",
           { service, method: property, args } satisfies RuntimeServiceRequest,
           {
-            ...(service === "verify" || service === "witness" ? { timeoutMs: 15 * 60_000 } : {}),
+            ...(service === "compiler" || service === "platonic" || service === "verify" || service === "witness" ? { timeoutMs: 15 * 60_000 } : {}),
             ...(callbacks.length ? { onProgress: callbacks[0] } : {}),
           },
         );

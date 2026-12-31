@@ -5,6 +5,7 @@ import { isReservedNamespace } from "../runtime/steeringExpression";
 import { randomUuid } from "../runtime/randomId";
 import { migrateLegacyDatabase, drowseStorageRoot } from "../../lib/brandMigration";
 import {
+  ANCHOR_PATHS,
   DROWSE_ARCHIVE_FORMAT_VERSION,
   DROWSE_ARCHIVE_MANIFEST_MAX_BYTES,
   DROWSE_ARCHIVE_MAX_ENTRIES,
@@ -64,6 +65,7 @@ export interface InstalledDrowseArchive {
   name: string;
   template: string | null;
   installedAt: number;
+  portableAnchors?: boolean;
   producerVersion: string;
   source: DrowseArchiveManifest["source"];
 }
@@ -609,6 +611,7 @@ export class BrowserDrowseArchiveRepository {
       name,
       template: resolved.transaction.template,
       installedAt: resolved.install.installedAt,
+      ...(resolved.transaction.manifest.format_version === 2 ? { portableAnchors:true } : {}),
       producerVersion: resolved.transaction.manifest.producer.version,
       source: structuredClone(resolved.transaction.manifest.source),
     };
@@ -873,10 +876,13 @@ function validateInstallRecord(value: unknown, key: IDBValidKey): ArtifactInstal
 
 function validateStoredManifest(value: unknown, staging: boolean): DrowseArchiveManifest | null {
   if (!isRecord(value) || !exactKeys(value, [
-    "files", "format_version", "kind", "primary", "producer", "source", "template",
+    "files", "format_version", "kind", ...(value.format_version === 2 ? ["portable_anchors"] : []),
+    "primary", "producer", "source", "template",
   ])) return null;
   if (
-    value.format_version !== DROWSE_ARCHIVE_FORMAT_VERSION ||
+    (value.format_version !== DROWSE_ARCHIVE_FORMAT_VERSION && value.format_version !== 2) ||
+    (value.format_version === 2 && (!isRecord(value.portable_anchors) ||
+      value.portable_anchors.manifest !== ANCHOR_PATHS.manifest || value.portable_anchors.projections !== ANCHOR_PATHS.projections)) ||
     value.kind !== "drowse-manifold" ||
     !validIdentity(value.primary, "manifolds") ||
     value.template !== null && !validIdentity(value.template, "templates") ||
@@ -887,7 +893,7 @@ function validateStoredManifest(value: unknown, staging: boolean): DrowseArchive
   const entries = Object.entries(value.files);
   if (staging && entries.length === 0) {
     return {
-      format_version: DROWSE_ARCHIVE_FORMAT_VERSION,
+      format_version: value.format_version, ...(value.format_version === 2 ? { portable_anchors: ANCHOR_PATHS } : {}),
       kind: "drowse-manifold",
       producer: { name: "drowse", version: value.producer.version as string },
       primary: value.primary as string,
@@ -908,6 +914,7 @@ function validateStoredManifest(value: unknown, staging: boolean): DrowseArchive
     if (!validManifestPath(path) || foldedPaths.has(path.toLowerCase())) return null;
     foldedPaths.add(path.toLowerCase());
     if (
+      !(value.format_version === 2 && path.startsWith("anchors/")) &&
       !path.startsWith(`${value.primary}/`) &&
       (value.template === null || path !== `${value.template}/template.json`)
     ) return null;
@@ -921,10 +928,11 @@ function validateStoredManifest(value: unknown, staging: boolean): DrowseArchive
     if (!Number.isSafeInteger(totalBytes) || totalBytes > DROWSE_ARCHIVE_MAX_TOTAL_BYTES) return null;
     files[path] = { sha256: record.sha256, size: record.size as number };
   }
+  if (value.format_version === 2 && (!files[ANCHOR_PATHS.manifest] || !files[ANCHOR_PATHS.projections])) return null;
   if (files[`${value.primary}/manifold.json`] === undefined) return null;
   if (value.template !== null && files[`${value.template}/template.json`] === undefined) return null;
   return {
-    format_version: DROWSE_ARCHIVE_FORMAT_VERSION,
+    format_version: value.format_version, ...(value.format_version === 2 ? { portable_anchors: ANCHOR_PATHS } : {}),
     kind: "drowse-manifold",
     producer: { name: "drowse", version: value.producer.version as string },
     primary: value.primary as string,

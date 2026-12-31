@@ -23,7 +23,7 @@
   } from "../lib/stores.svelte";
   import { pushToast } from "../lib/stores/toasts.svelte";
   import type { HostedManifoldPackInfo } from "../lib/runtime/contracts";
-  import type { ManifoldInfo, RemoteManifoldInfo } from "../lib/types";
+  import type { ManifoldInfo, RemoteManifoldInfo, PlatonicTransferResponse } from "../lib/types";
   import { manifoldUsage, manifoldUsageMessage } from "../lib/manifolds/selectors";
   import "./manifold/form.css";
 
@@ -50,6 +50,57 @@
   let archiveBusy: string | null = $state(null);
   let archiveError: string | null = $state(null);
   let archiveProgress: string | null = $state(null);
+  const platonic = runtimeClient.platonic;
+  let result = $state<PlatonicTransferResponse | null>(null);
+  let tested = $state("");
+
+
+  async function exportAnchors(name: string) {
+    if (!platonic) return;
+    archiveBusy = name;
+    archiveError = null;
+    try {
+      const data = await platonic.exportAnchors({ name });
+      const bytes = Uint8Array.from(atob(data.archive_base64), c => c.charCodeAt(0));
+      downloadArchive(new Blob([bytes], { type: "application/zip" }), data.filename);
+    } catch (e) {
+      archiveError = describe(e);
+    } finally {
+      archiveBusy = null;
+    }
+  }
+
+  async function transport(source: string | File) {
+    if (!platonic) return;
+    archiveBusy = tested = typeof source === "string" ? source : source.name;
+    archiveError = null;
+    result = null;
+    try {
+      const input = typeof source === "string" ? { name: source } : {
+        archive_base64: await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result).split(",")[1]);
+          reader.onerror = () => reject(reader.error);
+          reader.readAsDataURL(source);
+        }),
+      };
+      result = await platonic.transfer(input);
+      if (result.saved_variant) await refreshManifoldList();
+    } catch (e) {
+      archiveError = describe(e);
+    } finally {
+      archiveBusy = null;
+    }
+  }
+
+  function downloadArchive(archive: Blob, filename: string) {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(archive);
+    link.download = filename;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
+
   let pendingReplacement: File | null = $state(null);
   let confirmLocalDelete: string | null = $state(null);
 
@@ -384,6 +435,9 @@
                       <button type="button" class="dw-quiet" disabled={archiveBusy !== null} onclick={() => void deleteArchive(pack)}>Delete pack</button>
                       <button type="button" class="dw-text" disabled={archiveBusy !== null} onclick={() => (confirmLocalDelete = null)}>Cancel</button>
                     {:else}
+                      {#if platonic && pack.portableAnchors}
+                        <button class="dw-text" disabled={archiveBusy !== null} onclick={() => transport(pack.namespace+"/"+pack.name)}>Transfer</button>
+                      {/if}
                       <button type="button" class="dw-text" disabled={archiveBusy !== null} onclick={() => void exportArchive(pack)}><MorphText text={archiveBusy === `export:${pack.id}` ? "Preparing…" : exportedPack === pack.id ? "Download started" : "Export"} numbers={false} /></button>
                       <button type="button" class="dw-text" disabled={archiveBusy !== null} onclick={() => (confirmLocalDelete = pack.id)}>Delete</button>
                     {/if}
@@ -391,6 +445,38 @@
                 </li>
               {/each}
             </ul>
+          {/if}
+        </section>
+      {/if}
+      {#if platonic}
+        <section class="mf-sec" aria-label="Cross-model transfer">
+          <div class="mf-sec-head">
+            <h3 class="head">Portable anchors</h3>
+            <label class="dw-quiet file-action" class:disabled={archiveBusy !== null}>
+              Transport to current model
+              <input type="file" accept=".drowse" disabled={archiveBusy !== null}
+                onchange={e => {
+                  const file = e.currentTarget.files?.[0];
+                  e.currentTarget.value = "";
+                  if (file) void transport(file);
+                }} />
+            </label>
+          </div>
+          <p class="meta">Choose a .drowse file or an installed pack with anchors. The score measures correlation on held-out prompts.</p>
+          {#if archiveBusy}<p class="meta" role="status">Processing {archiveBusy}…</p>{/if}
+          {#if archiveError}<p class="mf-error" role="alert">{archiveError}</p>{/if}
+          {#if result}
+            <div class="transfer-result" role="status">
+              <span class="reality">Cross-Substrate Reality Score {result.reality_score.toFixed(3)}</span>
+              <span class="meta">{tested} · {result.verdict.replaceAll("_", " ")} · p = {result.p_value.toPrecision(3)}</span>
+              {#if result.direction_p_value == null}
+                <span class="meta">prompt-permutation null only (no source direction nulls)</span>
+              {:else if result.excess_reality_score != null}
+                <span class="meta">Excess over random directions {result.excess_reality_score.toFixed(3)} · Direction p = {result.direction_p_value.toPrecision(3)}</span>
+              {/if}
+              <span class="meta">{result.held_out_indices.length} held out · Spearman {result.spearman.toFixed(3)} · {(result.sign_agreement * 100).toFixed(1)}% same sign</span>
+              {#if result.saved_variant}<span class="meta">Saved {result.saved_variant}</span>{/if}
+            </div>
           {/if}
         </section>
       {/if}
@@ -420,6 +506,9 @@
                 </span>
                 <span class="mf-end">
                   {#if fit.word}<span class="meta">{fit.word}</span>{/if}
+                  {#if platonic && fit.fitted && !m.stale}
+                    <button class="dw-text" disabled={archiveBusy !== null} onclick={() => exportAnchors(key)}>Export with anchors</button>
+                  {/if}
                   <span class="mf-depth" class:is-fitted={fit.fitted} class:is-stale={m.stale} role="img" aria-label={fit.tip} data-tip={fit.tip}>
                     {#each DEPTH as p (p)}<i style:--p="{p}%"></i>{/each}
                   </span>

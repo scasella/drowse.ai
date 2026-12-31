@@ -175,6 +175,14 @@ export function createMelatoninBrowserModelBackend(
   let fitting: BrowserManifoldFitting | null = null;
   return new module.MelatoninBackend({
     drowseVersion: producer.drowseVersion,
+    async installedArchive(name,signal) {
+      const { packs } = await artifacts.request({ service:"manifolds",method:"drowseArchiveList",args:[] },() => {}) as
+        { packs: { id:string; namespace:string; name:string }[] };
+      const matches = packs.filter(p => p.namespace+"/"+p.name === name || p.name === name);
+      if (matches.length !== 1) throw new Error("Choose one installed pack by namespace and name");
+      return withInstalledManifoldArchives(artifacts,[matches[0].id],signal,
+        async ([archive]) => new Blob([await archive.arrayBuffer()]));
+    },
     async compilerFor(loadRequest) {
       const entry = await compilerEntryFor(loadRequest);
       activeLoadRequest = loadRequest;

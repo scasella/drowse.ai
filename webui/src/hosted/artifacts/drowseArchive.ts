@@ -1,8 +1,9 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { parseExactJson } from "./json";
-import { SafetensorsValidator, type SafetensorsDescription } from "./safetensors";
+import { decodeFp32Safetensors, encodeFp32Safetensors, type Fp32TensorInput, SafetensorsValidator, type SafetensorsDescription } from "./safetensors";
 import {
+  ANCHOR_PATHS, type PortableAnchors,
   DROWSE_ARCHIVE_FORMAT_VERSION,
   DROWSE_ARCHIVE_MANIFEST_MAX_BYTES,
   DrowseArchiveError,
@@ -127,6 +128,7 @@ function closureEntries(
   const templateFile = manifest.template === null ? null : `${manifest.template}/template.json`;
   const closure = new Map<string, ZipEntry>();
   for (const entry of archive.entries) {
+    if (manifest.format_version === 2 && entry.path.startsWith("anchors/")) closure.set(entry.path,entry);
     if (entry.path.startsWith(`${manifest.primary}/`) || entry.path === templateFile) {
       closure.set(entry.path, entry);
     }
@@ -237,6 +239,15 @@ export async function verifyDrowseArchive(
       }));
     }
 
+    let anchors: PortableAnchors | undefined;
+    if (manifest.format_version === 2) {
+      const parts: Record<string,Uint8Array> = {};
+      for (const path of [ANCHOR_PATHS.manifest, ANCHOR_PATHS.projections, PROMPTS, NULLS]) {
+        if ((path === PROMPTS || path === NULLS) && !closure.has(path)) continue;
+        parts[path] = await verifyEntry(path,capture(path.endsWith(".json") ? 1048576 : 249999));
+      }
+      anchors = decodeAnchors(parts);
+    }
     report("validating", null);
     options.signal?.throwIfAborted();
     const verifiedFiles = deepFreeze(Object.fromEntries(
@@ -244,6 +255,7 @@ export async function verifyDrowseArchive(
     ) as Record<string, DrowseArchiveFileRecord>);
     const verified: VerifiedDrowseArchive = Object.freeze({
       ...inspected,
+      ...(anchors ? { anchors: deepFreeze(anchors) } : {}),
       manifest: deepFreeze({ ...structuredClone(manifest), files: structuredClone(verifiedFiles) }),
       verifiedAt: Date.now(),
       files: verifiedFiles,
@@ -378,7 +390,10 @@ function capture(maximum: number): ByteValidator {
  */
 function validateManifest(value: unknown): DrowseArchivePackManifest {
   if (!isRecord(value)) manifestError("pack.json must be a JSON object");
-  if (value.format_version !== DROWSE_ARCHIVE_FORMAT_VERSION) {
+  if (value.format_version === 2) {
+    if (!isRecord(value.portable_anchors) || value.portable_anchors.manifest !== ANCHOR_PATHS.manifest ||
+      value.portable_anchors.projections !== ANCHOR_PATHS.projections) manifestError("Invalid portable anchor paths");
+  } else if (value.format_version !== DROWSE_ARCHIVE_FORMAT_VERSION) {
     manifestError(`pack.json format_version must be ${DROWSE_ARCHIVE_FORMAT_VERSION}`);
   }
   if (!["drowse", "polythetic", "saklas"].some((name) => value.kind === `${name}-manifold`)) {
@@ -393,7 +408,8 @@ function validateManifest(value: unknown): DrowseArchivePackManifest {
     ? { uri: "local", repository: null, revision: null }
     : validateSource(value.source);
   return {
-    format_version: 1,
+    format_version: value.format_version,
+    ...(value.format_version === 2 ? { portable_anchors: ANCHOR_PATHS } : {}),
     kind: "drowse-manifold",
     producer: { name: "drowse", version: producer },
     primary,
@@ -1393,4 +1409,79 @@ function closureError(message: string, path?: string): never {
 
 function tensorError(path: string, message: string): never {
   throw new DrowseArchiveError("SAFETENSORS_INVALID", `fitted tensor ${JSON.stringify(path)} ${message}`, path);
+}
+
+// v2 uses Python's two canonical members. Standalone copies also let readers
+// inspect the prompts and the matched controls without separating tensor keys.
+const PROMPTS = "anchors/prompts.json", NULLS = "anchors/direction_nulls.safetensors";
+const utf8 = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
+const promptId = (text: string) => bytesToHex(sha256(new TextEncoder().encode(text)));
+
+export function anchorFiles(bundle: PortableAnchors) {
+  const { projections, direction_null_projections: controls, cross_covariance_spectra, ...source } = bundle;
+  const layers = Object.keys(projections).map(Number);
+  const tensors: Record<string,Fp32TensorInput> = {}, nulls: Record<string,Fp32TensorInput> = {};
+  const n = source.prompts.length, count = controls[layers[0]]?.length ?? 0;
+  for (const i of layers) {
+    const rank = projections[i][0].length;
+    tensors[i] = { shape:[n,rank], data: Float32Array.from(projections[i].flat()) };
+    if (controls[i]) nulls["null:"+i] = { shape:[count,n,rank], data: Float32Array.from(controls[i].flat(2)) };
+  }
+  const manifest = { ...source, n_direction_nulls:count, prompt_ids:source.prompts.map(promptId),
+    relative_depths:Object.fromEntries(layers.map(i => [i,i/Math.max(1,source.n_layers-1)])),
+    cross_covariance:{ alignment:"orthogonal_procrustes", centering:"training_mean", source_singular_values:cross_covariance_spectra,
+      ranks:Object.fromEntries(layers.map(i => [i,projections[i][0].length])) } };
+  return { [ANCHOR_PATHS.manifest]:utf8(manifest), [PROMPTS]:utf8(source.prompts),
+    [ANCHOR_PATHS.projections]:encodeFp32Safetensors({ ...tensors,...nulls }),
+    ...(count ? { [NULLS]:encodeFp32Safetensors(nulls) } : {}) };
+}
+
+function decodeAnchors(files: Record<string,Uint8Array>): PortableAnchors {
+  const m = parseExactJson(files[ANCHOR_PATHS.manifest],ANCHOR_PATHS.manifest);
+  if (!isRecord(m) || !isRecord(m.cross_covariance) || !isRecord(m.cross_covariance.ranks) ||
+    !isRecord(m.cross_covariance.source_singular_values) || !isRecord(m.relative_depths) ||
+    typeof m.source_model_id !== "string" || !m.source_model_id || typeof m.source_model_fingerprint !== "string" ||
+    typeof m.nodes_sha256 !== "string" || !Array.isArray(m.prompts) || !Number.isSafeInteger(m.n_layers) ||
+    Number(m.n_layers)<1) closureError("Invalid portable anchor manifest");
+  const prompts = m.prompts, n = prompts.length, count = m.n_direction_nulls ?? 0;
+  if (n < 8 || n > 1024 || new Set(prompts).size !== n ||
+    prompts.some(p => typeof p !== "string" || !p.trim() || [...p].length>4096) ||
+    !Number.isSafeInteger(count) || Number(count)<0 ||
+    JSON.stringify(m.prompt_ids) !== JSON.stringify(prompts.map(promptId)) ||
+    (files[PROMPTS] && JSON.stringify(parseExactJson(files[PROMPTS],PROMPTS)) !== JSON.stringify(prompts)))
+    closureError("Invalid anchor prompt identities or control count");
+  const reader = decodeFp32Safetensors(files[ANCHOR_PATHS.projections],ANCHOR_PATHS.projections);
+  const separate = files[NULLS] && decodeFp32Safetensors(files[NULLS],NULLS);
+  const projections: PortableAnchors["projections"] = {}, controls: PortableAnchors["direction_null_projections"] = {};
+  const spectra: PortableAnchors["cross_covariance_spectra"] = {};
+  const keys = reader.keys.filter(key => !key.startsWith("null:"));
+  if (!keys.length || reader.keys.length !== keys.length*(count ? 2 : 1) ||
+      (separate && (!count || separate.keys.length !== keys.length)) ||
+      Object.keys(m.cross_covariance.ranks).length !== keys.length || Object.keys(m.relative_depths).length !== keys.length)
+    closureError("Incomplete anchor layers");
+  for (const key of keys) {
+    const layer = Number(key), rank = Number(m.cross_covariance.ranks[key]);
+    const s = m.cross_covariance.source_singular_values[key];
+    if (!Number.isSafeInteger(layer) || String(layer)!==key || layer<0 || layer>=Number(m.n_layers) ||
+      m.relative_depths[key] !== layer/Math.max(Number(m.n_layers)-1,1) || !Number.isSafeInteger(rank) ||
+      rank<1 || rank>=n-Math.max(4,Math.floor(n/4)) ||
+      (Object.keys(m.cross_covariance.source_singular_values).length &&
+        (!Array.isArray(s) || s.length!==rank || s.some(v => !Number.isFinite(v) || v<0))))
+      closureError("Invalid anchor layer, rank or spectrum");
+    if (Array.isArray(s)) spectra[layer] = s;
+    const rows = (data: Float32Array, draw: number) => Array.from({ length:n },(_,i) => {
+      const start = (draw*n+i)*rank;
+      return Array.from(data.subarray(start,start+rank));
+    });
+    projections[layer] = rows(reader.tensor(key,[n,rank]).data,0);
+    if (count) {
+      const name = "null:"+key, shape = [Number(count),n,rank];
+      const data = reader.tensor(name,shape).data;
+      if (separate && separate.tensor(name,shape).data.some((x,i) => x!==data[i])) closureError("Inconsistent direction controls");
+      controls[layer] = Array.from({ length:Number(count) },(_,i) => rows(data,i));
+    }
+  }
+  return { source_model_id:m.source_model_id, source_model_fingerprint:m.source_model_fingerprint,
+    nodes_sha256:m.nodes_sha256, n_layers:Number(m.n_layers), prompts, projections,
+    direction_null_projections:controls, cross_covariance_spectra:spectra };
 }

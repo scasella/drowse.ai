@@ -448,9 +448,9 @@ export class MelatoninRuntime implements MelatoninGenerationEngine {
     return this.capturePreparedPositions(row, [row.position]);
   }
 
-  /** Every layer's residual at `positions` (ascending, distinct, inside the row), read by one
+  /** Residuals in requested layer order (default all layers) at `positions` (ascending, distinct, inside the row), read by one
    *  program of `read` actions over a prefill that stops after the last of them. */
-  async capturePreparedPositions(row: PreparedCaptureRow, positions: readonly number[]): Promise<ResidualCapture> {
+  async capturePreparedPositions(row: PreparedCaptureRow, positions: readonly number[], selected?: readonly number[]): Promise<ResidualCapture> {
     if (
       positions.length === 0 ||
       positions.some((position, index) =>
@@ -461,11 +461,12 @@ export class MelatoninRuntime implements MelatoninGenerationEngine {
         code: "INVALID_CAPTURE_ROW", status: 400, recoverable: false,
       });
     }
-    const layers = this.layerCount;
+    const indices = selected ?? Array.from({ length: this.layerCount }, (_, i) => i);
+    const layers = indices.length;
     const hidden = this.model.info.hidden_size;
     const program = new HookProgram();
     for (let layer = 0; layer < layers; layer += 1) {
-      program.read(`blocks.${layer}.resid_post`, { tag: `capture.${layer}`, positions: { absolute: [...positions] } });
+      program.read(`blocks.${indices[layer]}.resid_post`, { tag: `capture.${layer}`, positions: { absolute: [...positions] } });
     }
     const prepared = this.model.prepareHooks(program);
     const values = new Float32Array(layers * positions.length * hidden);

@@ -337,6 +337,14 @@ export class BrowserUnitsService {
 
   constructor(private readonly options: BrowserUnitsServiceOptions) {}
 
+  /** Live block sites and matching neutral statistics for portable circuit profiles. */
+  async circuitSites() {
+    const { backend, spec, packs, context } = await this.open();
+    const { statistics } = await packs.statistics();
+    if (!statistics || !backend.ovContributions) throw new UnsupportedBlockError("Circuit transfer needs neutral attention statistics and OV reads");
+    return { backend, spec, statistics, width:context.hiddenSize };
+  }
+
   /** Drop every cached read and release the session's residents (a model or pack change). */
   async reset(): Promise<void> {
     this.openPromise = null;

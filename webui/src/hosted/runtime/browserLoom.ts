@@ -302,6 +302,37 @@ export class BrowserLoomRuntime<P extends LoomSteeringProgram = LoomSteeringProg
   get systemPrompt() { return this.session.config.system_prompt; }
   get busy() { return this.generating; }
 
+  probePath(id = this.tree.active_node_id) {
+    this.requireNode(id);
+    return { rev: this.revision, nodes: clone(pathNodes(this.tree,id).slice(1)) };
+  }
+
+  publishBackfill(rev: number, nodes: LoomNodeJSON[]) {
+    if (this.generating || this.revision !== rev) throw loomError("LOOM_EDIT_CONFLICT", "Thread changed during replay");
+    if (!nodes.length) return;
+    const updates = new Map(nodes.map(node => [node.id,node]));
+    // Preserve object identity for the live witness plans.
+    for (const node of this.tree.nodes) {
+      const patch = updates.get(node.id);
+      if (patch) Object.assign(node,patch);
+    }
+    this.bumpRevision();
+  }
+
+  async replayGeometry(node: LoomNodeJSON, signal: AbortSignal,
+    receive: (index: number, readings: Record<string,import("../../lib/types").ProbeReadingJSON>) => void) {
+    const raw = this.session.is_base_model, forced = node.raw_token_ids!;
+    const settings = replaySettings(this.session,node,forced.length,true,this.maxOutputTokens);
+    const hookProgram = await this.compileRequiredSteering(settings.steering ?? "");
+    await this.generation.streamGeneration({
+      signal, input:generationInput({ type:"generate",input:null,raw },this.tree,node.parent_id!,settings.systemPrompt),
+      sampling:settings.sampling, thinking:settings.thinking, generationSeat:raw ? null : node.role as ChatRole,
+      generationRoleName:raw ? null : node.role_label, steeringExpression:boundSteering(hookProgram,settings.steering),
+      hookProgram, position_spans:settings.positionSpans, forceGeometry:true, replay:{ forcedPrefixTokenIds:forced },
+      onRawToken(row) { receive(row.rawIndex,row.measurements?.instruments.geometry?.readings ?? {}); },
+    }, () => {});
+  }
+
   witnessPath() {
     if (this.generating) throw engineBusy();
     const path = [];
@@ -349,6 +380,9 @@ export class BrowserLoomRuntime<P extends LoomSteeringProgram = LoomSteeringProg
     const commitOnly = request.type === "submit" &&
       request.text !== null && request.text !== undefined &&
       (request.generated_role === null || request.generated_role === undefined);
+    if (request.reflexes?.length && (commitOnly || stateless || rawCompletion || fork || (request.n ?? 1) !== 1)) {
+      throw loomError("INVALID_GENERATION_REQUEST", "Reflexes require one stateful chat reply");
+    }
     if (commitOnly) {
       const commitSampling = effectiveSampling(
         this.session,
@@ -648,6 +682,7 @@ export class BrowserLoomRuntime<P extends LoomSteeringProgram = LoomSteeringProg
             stateless,
             roleLabel("user", siblingSampling),
           ),
+          reflexes: request.reflexes,
           sampling: siblingSampling,
           thinking: effectiveThinking,
           generationSeat: rawCompletion ? null : role,
@@ -843,9 +878,31 @@ export class BrowserLoomRuntime<P extends LoomSteeringProgram = LoomSteeringProg
       const finalized = this.replaceGeneratedNode(node);
       await emit(this.updatedMutation("finalize_assistant", finalized));
     }
+    const event = result.reflex_events?.at(-1);
+    if (finishReason === "reflex_stop" && event?.action === "branch") {
+      // Keep one completion on the caller's stream. Publish each fork through
+      // normal tree mutations before releasing that completion.
+      const ids: string[] = [];
+      for (const token of event.branch_token_ids ?? []) {
+        if (this.stopRequested) break;
+        await this.runGeneration({
+          type:"generate", input:null, stateless:false, fork_node_id:node.id,
+          fork_raw_index:event.position, fork_alt_token_id:token,
+          fork_seed:((node.recipe?.seed ?? 0)+ids.length+1) & 0x7fffffff,
+        }, async message => {
+          if (message.type === "tree_mutated") await emit(message);
+          if (message.type === "done" && message.node_id) ids.push(message.node_id);
+        });
+      }
+      event.branch_node_ids = ids;
+      event.branch_token_ids = event.branch_token_ids?.slice(0,ids.length);
+    }
     await emit({
       type: "done",
       result: {
+        ...(result.reflex_events ? { reflex_events:result.reflex_events } : {}),
+        ...(event?.branch_token_ids ? { branch_token_ids:event.branch_token_ids } : {}),
+        ...(event?.prompt_prefix ? { prompt_prefix:event.prompt_prefix } : {}),
         text: result.text,
         tokens: result.tokens,
         finish_reason: finishReason,

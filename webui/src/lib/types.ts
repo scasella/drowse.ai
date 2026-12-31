@@ -40,7 +40,7 @@ import type {
  *  ``cancelled`` is a reply a Stop or a disconnect cut short; the loom node
  *  records it and the chat marks the reply. */
 export type FinishReason = NonNullable<LoomNodeJSON["finish_reason"]>;
-export const FINISH_REASONS: readonly FinishReason[] = ["stop", "length", "stop_sequence", "cancelled"];
+export const FINISH_REASONS: readonly FinishReason[] = ["stop", "length", "stop_sequence", "cancelled", "reflex_stop"];
 
 // ---------------------------------------------------------- triggers --
 
@@ -496,7 +496,23 @@ export interface WSInputMessage {
   label?: string | null;
 }
 
+export interface ReflexSpec {
+  kind: "anti_collapse" | "verify_pause" | "branch_on_doubt";
+  k?: number;
+  probe?: string; threshold?: number; divergence_threshold?: number;
+  mu?: number; sigma?: number; window?: number; repetition_threshold?: number;
+  entropy_floor?: number; patience?: number; action?: "stop" | "pulse"; pulse_temperature?: number;
+}
+
+export interface ReflexEvent {
+  kind: ReflexSpec["kind"]; action: "stop" | "pulse" | "reflex_pause" | "branch";
+  branch_token_ids?: number[]; branch_node_ids?: string[];
+  position: number; token_id: number; probe_value?: number; prompt_prefix?: string;
+  probe?: string; epistemic_divergence?: number; p_token: number; entropy: number;
+  k?: number; repetition_rate?: number; temperature?: number;
+}
 export interface WSGenerateRequest {
+  reflexes?: ReflexSpec[];
   type: "generate";
   request_id?: string;
   system_prompt?: string | null;
@@ -556,6 +572,7 @@ export type ChatRole = "user" | "assistant";
 /** Native composer submission. The authored and generated structural roles
  * are independent; omit ``generated_role`` for an append-only action. */
 export interface WSSubmitRequest {
+  reflexes?: ReflexSpec[];
   type: "submit";
   request_id?: string;
   system_prompt?: string | null;
@@ -656,7 +673,10 @@ export interface WSDoneResult {
   tokens: number;
   finish_reason: FinishReason;
   applied_steering?: string | null;
-  terminal_reason?: "eos" | "stop_sequence" | "external_stop" | "length";
+  reflex_events?: ReflexEvent[];
+  branch_token_ids?: number[];
+  prompt_prefix?: string;
+  terminal_reason?: "reflex_stop" | "eos" | "stop_sequence" | "external_stop" | "length";
   usage: {
     prompt_tokens: number;
     completion_tokens: number;

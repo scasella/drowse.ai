@@ -548,6 +548,7 @@ export interface RuntimeManifoldsService {
 }
 
 export interface HostedManifoldPackInfo {
+  portableAnchors?: boolean;
   id: string;
   namespace: string;
   name: string;
@@ -932,15 +933,20 @@ export interface RuntimePlatonicService {
 }
 
 export interface RuntimeCompilerService {
-  distill(body: { selector: string; texts: string[]; labels?: number[]; domain?: "auto" | "code" | "trace" | "prose";
+  distill(body: { selector?: string; probe?: string; holdout_fraction?: number; texts: string[]; labels?: number[]; domain?: "auto" | "code" | "trace" | "prose";
     layer_band?: "all" | "middle" | "late"; layers?: number[];
     seed?: number; holdout_frac?: number; max_weights?: number; fidelity_threshold?: number }): Promise<CompileResponse>;
+  backfill(node_id: string, probes: string[]): Promise<BackfillReport>;
   backfill(name: string, body: { leaf_node_id?: string; max_nodes?: number }): Promise<BackfillReport>;
+  divergence(node_id: string, probe: string): Promise<DivergenceReport>;
   divergence(body: { node_id: string; probe_name: string; mu?: number; sigma?: number;
     conf_floor?: number; doubt_ceiling?: number; p_token?: (number | null)[] }): Promise<DivergenceReport>;
 }
 
 export interface RuntimeClient {
+  readonly adapters?: never;
+  readonly memory?: never;
+  readonly substrates?: never;
   readonly compiler?: RuntimeCompilerService;
   readonly platonic?: RuntimePlatonicService;
   readonly verify?: RuntimeVerifyService;
@@ -958,6 +964,8 @@ export interface RuntimeClient {
 }
 
 export interface RuntimeServiceMap {
+  platonic: RuntimePlatonicService;
+  compiler: RuntimeCompilerService;
   witness: RuntimeWitnessService;
   verify: RuntimeVerifyService;
   sessions: RuntimeSessionsService;
@@ -972,6 +980,8 @@ export interface RuntimeServiceMap {
 export type RuntimeServiceName = keyof RuntimeServiceMap;
 
 export const RUNTIME_SERVICE_METHODS = Object.freeze({
+  platonic: Object.freeze({ exportAnchors: true, transfer: true, exportCircuit: true, transferCircuit: true }),
+  compiler: Object.freeze({ distill: true, backfill: true, divergence: true }),
   witness: Object.freeze({ seal: true, openAudit: true, verify: true, replay: true, sign: true, xray: true }),
   verify: Object.freeze({ envelope: true, nullTest: true, counterbalanced: true }),
   sessions: Object.freeze({

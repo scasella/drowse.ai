@@ -8,7 +8,8 @@ const WRITE_CHUNK_ELEMENTS = 16_384;
 
 export type SafetensorsShape =
   | readonly [number]
-  | readonly [number, number];
+  | readonly [number, number]
+  | readonly [number, number, number];
 
 export type SafetensorsDtype = "F32" | "F16";
 
@@ -466,7 +467,7 @@ function validateShape(value: readonly number[], path: string, key: string): Saf
   if (
     !Array.isArray(value)
     || value.length < 1
-    || value.length > 2
+    || value.length > (/^null:(0|[1-9]\d*)$/.test(key) ? 3 : 2)
     || !value.every((dimension) => Number.isSafeInteger(dimension) && dimension > 0)
   ) {
     fail(path, `key ${JSON.stringify(key)} must have a positive rank-1 or rank-2 shape`);
@@ -476,6 +477,7 @@ function validateShape(value: readonly number[], path: string, key: string): Saf
     if (dimension > MAX_ELEMENTS / elements) fail(path, `key ${JSON.stringify(key)} is too large`);
     elements *= dimension;
   }
+  if (value.length === 3) return Object.freeze([value[0],value[1],value[2]]) as readonly [number,number,number];
   return value.length === 1
     ? Object.freeze([value[0]]) as readonly [number]
     : Object.freeze([value[0], value[1]]) as readonly [number, number];

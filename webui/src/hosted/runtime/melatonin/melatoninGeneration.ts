@@ -14,6 +14,7 @@
 // the free one would. The instruments' reads (`instrumentReads.ts`) ride every forward, and a
 // token's measurement envelope is the one the forward that sampled it read.
 
+import { branchTokens, ReflexRun } from "./browserReflex";
 import type { MeasurementsEnvelopeJSON, WSSampling } from "../../../lib/types";
 import { normalizeSteeringPositions, type SteeringPositionSpan } from "../../../lib/runtime/steeringPositions";
 import {
@@ -86,6 +87,7 @@ export interface MelatoninGenerationEngine {
   /** What generating into the plan's seat stops on, `stop` included. */
   stopStrings?(plan: PromptPlan, stop: readonly string[]): string[];
   decode(tokenIds: readonly number[]): string;
+  readonly session?: { truncate(length: number): void };
   resetSession(): void;
   /** The session's reusable prefix (`sessionPrefix.ts`); without it every generation resets. */
   readonly sessionPrefix?: SessionPrefixPort;
@@ -155,6 +157,10 @@ export async function streamMelatoninGeneration(
   const topLogprobCount = Math.max(returnTopK, replayRequested ? 32 : 0, 1);
   // (A tokenizer can list a token the model has no row for.)
   const wordless = engine.wordlessTokenIds?.filter((id) => id < engine.vocabSize);
+  const reflex = plan.reflexes?.length ? new ReflexRun(plan.reflexes) : null;
+  const observed: number[] = [];
+  let pulse: number | undefined;
+  let lastStart = 0;
   const sampler = new DrowseSampler(samplingParams(sampling, wordless), engine.vocabSize);
   const thinking = new ThinkingStreamState(plan.thinking && plan.thinkingProfile
     ? { ...plan.thinkingProfile, startsInThinking: rendered.thinking }
@@ -234,6 +240,7 @@ export async function streamMelatoninGeneration(
         { prefill: true, endsPrompt: last, rows: end - start, thinking: thinking.active, genStep: 0 },
         inSpans(spans, start),
       );
+      lastStart = start;
       forward = await engine.forward(promptIds.slice(start, end), hooks, last ? "last" : "none");
       prefix?.prefilled(promptIds, start, end);
       if (last && steering?.hasGates) await steering.score(forward.reads);
@@ -255,7 +262,8 @@ export async function streamMelatoninGeneration(
       const selected = forcedToken === null || scoreIds.includes(forcedToken)
         ? scoreIds
         : [...scoreIds, forcedToken];
-      const result = sampler.sample(forward!.logits!, selected, topLogprobCount, returnTopK, forcedToken);
+      const result = sampler.sample(forward!.logits!, selected, topLogprobCount, returnTopK, forcedToken, pulse);
+      pulse = undefined;
       const tokenId = forcedToken ?? result.sampledTokenId;
       if (engine.stopTokenIds.has(tokenId)) {
         terminal = "eos";
@@ -298,6 +306,39 @@ export async function streamMelatoninGeneration(
         terminal = "stop_sequence";
         break;
       }
+      if (reflex) {
+        observed.push(tokenId);
+        const scores = Object.fromEntries(Object.entries(row.measurements?.instruments.geometry?.readings ?? {})
+          .map(([name, r]) => [name, r.coords[0]]));
+        const decision = reflex.observe(observed,row.samplerEntropy,Math.exp(row.logprob),scores);
+        if (decision === 0) {
+          terminal = "reflex_stop";
+          const event = reflex.events.at(-1)!;
+          event.prompt_prefix = engine.decode([...promptIds,...observed]);
+          if (event.action === "branch") {
+            event.branch_token_ids = await branchTokens(event,row.topAlts?.slice(0,returnTopK) ?? [],engine.stopTokenIds,async () => {
+              // Sampling leaves the logits intact. Use them when we cannot rewind the
+              // session or the steering state (a curved write would advance twice).
+              const resident = forward!.logits!;
+              if (!engine.session || prefillIdentity(plan) === null) return resident;
+              try {
+                try {
+                  engine.session.truncate(lastStart);
+                } catch {
+                  return resident; // A recurrent cache may refuse a partial rewind.
+                }
+                const ids = step === 0 ? promptIds.slice(lastStart) : [observed[step - 1]];
+                return (await engine.forward(ids, hooks, "last")).logits!;
+              } finally {
+                // Rewinding bypasses the prefix ledger. Drop both before the next run.
+                engine.resetSession();
+              }
+            });
+          }
+          break;
+        }
+        pulse = decision ?? undefined;
+      }
       if (completion >= maxTokens) {
         terminal = "length";
         break;
@@ -310,6 +351,7 @@ export async function streamMelatoninGeneration(
         { prefill: false, rows: 1, thinking: thinking.active, genStep: step + 1 },
         inSpans(spans, promptIds.length + step),
       );
+      lastStart = promptIds.length + step;
       forward = await engine.forward([tokenId], hooks, "last");
       decodeForwards += 1;
       if (steering?.hasGates) await steering.score(forward.reads);
@@ -330,6 +372,7 @@ export async function streamMelatoninGeneration(
       text: text.join(""),
       thinkingText: thinkingText.length === 0 ? null : thinkingText.join(""),
       tokens: completion,
+      ...(reflex ? { reflex_events: reflex.events } : {}),
       finishReason: finishReasonFor(terminalReason),
       terminalReason,
       usage,

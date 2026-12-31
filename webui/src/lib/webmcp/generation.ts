@@ -75,6 +75,15 @@ export function createGenerationTools(): AppTool[] {
         system_prompt: { type: ["string", "null"], description: "Instruction for this generation only; omitted uses the visible session default. Null clears it for this generation. The saved recipe preserves it for replay." },
         use_composer: { type: "boolean", description: "Use the actual visible draft and its authored/generated seats." },
         authored_role: { type: "string", enum: ["user", "assistant"] },
+        reflexes: { type: "array", maxItems: 16, description: "Observe one chat reply and optionally fork alternatives on doubt.",
+          items: objectSchema({
+            kind: { type: "string", enum: ["anti_collapse", "verify_pause", "branch_on_doubt"] }, k: { type: "integer", minimum: 1, maximum: 64 },
+            probe: { type: "string" }, threshold: { type: "number" }, divergence_threshold: { type: "number" },
+            mu: { type: "number" }, sigma: { type: "number" },
+            window: { type: "integer" }, patience: { type: "integer" }, repetition_threshold: { type: "number" },
+            entropy_floor: { type: "number" }, pulse_temperature: { type: "number" },
+            action: { type: "string", enum: ["stop","pulse"] },
+          }, ["kind"]) },
         generated_role: { type: ["string", "null"], enum: ["user", "assistant", null], description: "Null appends authored text without model generation." },
         thinking: { type: "boolean" },
       }), (input, context) => start(input, context, false)),
@@ -207,6 +216,11 @@ function start(input: Record<string, unknown>, context: ToolContext, raw: boolea
     raw, n: generatedRole === null ? 1 : input.n as number | undefined ?? 1,
     ...(draft?.authoredThinking ? { authored_thinking: draft.authoredThinking } : {}),
   };
+  if (input.reflexes) {
+    if (!context.runtime?.compiler || raw || !generatedRole || payload.n !== 1 || conditions)
+      throw new ToolError("INVALID_REFLEX", "Reflexes require a single chat reply.");
+    payload.reflexes = input.reflexes as WSSubmitRequest["reflexes"];
+  }
   if (conditions) {
     if (input.n !== undefined || input.steering !== undefined) {
       throw new ToolError("AMBIGUOUS_COMPARISON", "Comparisons use one generation and the steering expression of each condition");

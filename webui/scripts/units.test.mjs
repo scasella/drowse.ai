@@ -402,8 +402,8 @@ try {
   // The rooms in order; the Manifolds room's tools are the Artifacts room's sections (one spelling,
   // no alias), beside its panels (the unit catalog, lenses, SAEs). A section's value names its room.
   assert.deepEqual(rooms.ROOMS.map(room => room.value), ["workbench", "units", "lens", "probes", "artifacts", "model"]);
-  assert.deepEqual(rooms.ROOM_SECTIONS.artifacts.map(row => row.value), ["units", "lenses", "build", "packs", "combine", "templates", "roles", "saes"]);
-  assert.deepEqual(rooms.ROOM_SECTIONS.artifacts.filter(row => row.drawer === null).map(row => row.value), ["units", "lenses", "saes"]);
+  assert.deepEqual(rooms.ROOM_SECTIONS.artifacts.map(row => row.value), ["units", "lenses", "build", "packs", "compile", "combine", "templates", "roles", "saes"]);
+  assert.deepEqual(rooms.ROOM_SECTIONS.artifacts.filter(row => row.drawer === null).map(row => row.value), ["units", "lenses", "compile", "saes"]);
   assert.equal(rooms.ROOM_SECTIONS.manifolds, undefined);
   assert.deepEqual(rooms.roomFor("manifold_pack"), { room: "artifacts", section: "packs" });
   const sectionValues = Object.values(rooms.ROOM_SECTIONS).flatMap(rows => rows.map(row => row.value));

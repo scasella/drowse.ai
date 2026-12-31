@@ -879,6 +879,7 @@ export interface SendGenerateOpts {
   parent_node_id?: string | null;
   /** Loom: n-way regen.  Default 1. */
   n?: number;
+  reflexes?: import("../types").ReflexSpec[];
   /** Loom phase 5: recipe-override modifier — mode string or partial
    *  recipe expression. */
   recipe_override?: string | null;
@@ -898,6 +899,7 @@ export interface SendSubmitOpts {
   authored_thinking?: string | null;
   steering?: string | null;
   n?: number;
+  reflexes?: import("../types").ReflexSpec[];
   recipe_override?: string | null;
 }
 
@@ -1001,6 +1003,7 @@ async function sendSubmitNow(
     generated_role: generatedRole,
     steering,
     sampling,
+    ...(opts.reflexes ? { reflexes: $state.snapshot(opts.reflexes) } : {}),
     thinking: samplingState.thinking ?? false,
     raw: opts.raw ?? false,
     ...(opts.authored_thinking
@@ -1063,6 +1066,7 @@ export async function sendGenerate(
     input: null,
     steering,
     sampling,
+    ...(opts.reflexes ? { reflexes: $state.snapshot(opts.reflexes) } : {}),
     // Coerce the current family-level automatic setting to explicit ``false`` so the
     // unchecked checkbox really means "no thinking" — the server's
     // chat-template templates treat ``null`` and ``False`` differently

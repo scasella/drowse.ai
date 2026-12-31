@@ -1,4 +1,5 @@
 <script lang="ts">
+  import LocalServerCapabilitiesNote from "../hosted/ui/LocalServerCapabilitiesNote.svelte";
   import ModelWitness from "./ModelWitness.svelte";
   import { withBase } from "../hosted/basePath";
   import { Expander, IconButton, MorphText } from "@stdlogits/logprob";
@@ -409,6 +410,7 @@
       {/if}
     </section>
 
+    <LocalServerCapabilitiesNote compact />
     <section class="panel" data-catch><ResetSettings full /></section>
 
     <section class="panel tools-card" data-catch>

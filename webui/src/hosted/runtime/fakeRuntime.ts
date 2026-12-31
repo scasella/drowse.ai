@@ -78,6 +78,9 @@ async function needsResearchModel(): Promise<never> {
 }
 
 export class DeterministicFakeRuntime implements RuntimeClient {
+  readonly compiler = { distill: needsResearchModel, backfill: needsResearchModel, divergence: needsResearchModel };
+  readonly platonic = { exportAnchors: needsResearchModel, transfer: needsResearchModel,
+    exportCircuit: needsResearchModel, transferCircuit: needsResearchModel };
   readonly verify = { envelope: needsResearchModel, nullTest: needsResearchModel, counterbalanced: needsResearchModel };
   readonly witness = { seal: needsResearchModel, openAudit: needsResearchModel, verify: needsResearchModel,
     replay: needsResearchModel, sign: needsResearchModel, xray: needsResearchModel };

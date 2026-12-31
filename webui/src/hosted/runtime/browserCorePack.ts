@@ -78,6 +78,9 @@ import { geometryReadable, type GeometryReadPort } from "./melatonin/geometryRea
 const drowseCore = await loadDrowseCore();
 
 interface CoreManifold {
+  archive: VerifiedDrowseArchive;
+  nodesDigest: string;
+  fingerprint: string;
   key: string;
   selectorKey: string;
   namespace: string;
@@ -618,6 +621,28 @@ export class BrowserFeasibilityCorePackCompiler {
       taps.set(name, { unit, scale: unitTapScale(source.scales, source.spec, unit) });
     }
     return taps;
+  }
+
+  /** Detached compiler teachers are temporary. Attached probes remain owned by the session. */
+  teacher(selector: string) {
+    const attached = this.geometryReadPorts().get(selector);
+    if (attached) return { probe: attached, free() {} };
+    const manifold = this.resolveProbeManifold(selector);
+    const probe = new drowseCore.GeometryProbe(selector, this.coreManifoldObject(manifold), this.coreWhitener(), 3);
+    return { probe: probe as unknown as GeometryReadPort, free: () => probe.free() };
+  }
+
+  portableManifold(selector: string) {
+    const m = this.resolveProbeManifold(selector);
+    if (m.variant !== "raw") throw new Error("Portable anchors require raw geometry");
+    return { name: m.name, namespace: m.namespace, archive: m.archive, installed:!this.coreManifolds.includes(m),
+      nodesDigest:m.nodesDigest, fingerprint:m.fingerprint, layers: fittedLayerNumbers(m.tensors).map(layer => {
+      const key = `layer_${layer}.read`;
+      const rank = m.tensors.description.shapes.get(key)![0];
+      const data = m.tensors.tensor(key, [rank, this.hiddenSize]).data;
+      return { layer, rank, share: m.mahalanobisShares.get(layer) ?? 0,
+        read: Array.from({ length: rank }, (_, i) => data.subarray(i*this.hiddenSize, (i+1)*this.hiddenSize)) };
+    }) };
   }
 
   /** Each attached geometry probe as drowse-core reads it (by attached name), or an empty map
@@ -1241,6 +1266,10 @@ export class BrowserFeasibilityCorePackCompiler {
    *  with the LEACE-projected profile, an ablation with its target's profile, a unit ablation at
    *  its site and a `%` term with the fitted manifold itself. drowse-core does the rest (gains,
    *  grouping by control, curved-before-affine, the wire). */
+  temporaryAblation(units: string[]) {
+    return this.composeMelatonin(units.map(unit => "!" + unit).join(" + "));
+  }
+
   private composeMelatonin(expression: string): BrowserMelatoninSteering {
     const parsed = expression.trim()
       ? parseSteeringExpression(expression, { manifolds: this.steeringManifolds() })
@@ -2481,6 +2510,7 @@ async function loadVerifiedManifold(
     ? nodeRoles[0]
     : null;
   return {
+    archive: verified, nodesDigest: String(sidecar.nodes_sha256 ?? ""), fingerprint: fitted.modelFingerprint ?? "",
     key: `${namespace}/${name}`,
     selectorKey: fitted.variant === "raw"
       ? uniformRole === null

@@ -566,7 +566,7 @@ export interface LoomNodeDetailJSON {
   aggregate_readings: Record<string, number>;
   aggregate_measurements: MeasurementsEnvelopeJSON | null;
   applied_steering: string | null;
-  finish_reason: "stop" | "length" | "stop_sequence" | "cancelled" | null;
+  finish_reason: "stop" | "length" | "stop_sequence" | "cancelled" | "reflex_stop" | null;
   starred: boolean;
   notes: string;
   created_at: number;
@@ -602,7 +602,7 @@ export interface LoomNodeJSON {
   aggregate_readings: Record<string, number>;
   aggregate_measurements: MeasurementsEnvelopeJSON | null;
   applied_steering: string | null;
-  finish_reason: "stop" | "length" | "stop_sequence" | "cancelled" | null;
+  finish_reason: "stop" | "length" | "stop_sequence" | "cancelled" | "reflex_stop" | null;
   starred: boolean;
   notes: string;
   created_at: number;
@@ -1907,6 +1907,8 @@ export interface PlatonicTransferResponse {
   null_scores: number[];
   direction_null_scores: number[];
   direction_p_value: number | null;
+  legacy_prompt_permutation_only: boolean;
+  excess_over_random_directions: number | null;
   excess_reality_score: number | null;
   train_indices: number[];
   held_out_indices: number[];
@@ -1927,6 +1929,8 @@ export interface CompileResponse {
   layers: number[];
   tier1: CompiledRule;
   tier2: CompiledRule;
+  tier2_metrics: CompiledRule;
+  excess_auroc_retention: number | null;
   tier2_input: string;
   fidelity_threshold: number;
   fidelity_metric: string;

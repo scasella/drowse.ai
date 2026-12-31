@@ -460,7 +460,7 @@ try {
     assert.equal(storedRecord(store, identity().modelVariantId), null);
   });
 
-  test("classifies only mutating session and tree service methods", () => {
+  test("classifies mutating session, tree and backfill service methods", () => {
     for (const method of [
       "reset",
       "restore",
@@ -486,6 +486,7 @@ try {
       method: "patch",
       args: [],
     }), true);
+    assert.equal(mutatesPersistedHostedSession({ service: "compiler", method: "backfill", args: [] }), true);
     for (const [service, method] of [
       ["sessions", "get"],
       ["tree", "get"],
@@ -496,6 +497,8 @@ try {
       ["tree", "transcriptExport"],
       ["tree", "jointLogprobs"],
       ["tree", "replayCapabilities"],
+      ["compiler", "distill"],
+      ["compiler", "divergence"],
       ["profiles", "extract"],
     ]) {
       assert.equal(mutatesPersistedHostedSession({ service, method, args: [] }), false);

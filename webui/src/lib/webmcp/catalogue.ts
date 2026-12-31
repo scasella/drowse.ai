@@ -39,6 +39,8 @@ export const INTERFACE_CATALOGUE = {
 } satisfies Record<DrawerName, CoverageEntry>;
 
 export const INTERFACE_FAMILIES: Record<string, CoverageEntry> = {
+  platonic: exposed("drowse_export_anchors", "drowse_platonic_transfer", "drowse_export_circuit", "drowse_transfer_circuit"),
+  compiler: exposed("drowse_compile_probe", "drowse_backfill_probe", "drowse_probe_divergence"),
   witness: exposed("drowse_witness_seal", "drowse_witness_open_audit", "drowse_witness_verify", "drowse_witness_replay", "drowse_witness_sign", "drowse_run_envelope", "drowse_run_null_test", "drowse_run_xray"),
   public_pages: exposed("drowse_about", "drowse_open_page", "drowse_set_theme"),
   agent_context: exposed("drowse_get_state", "drowse_list_actions", "drowse_select_tool_group", "drowse_explain_control", "drowse_read_result"),
@@ -102,6 +104,14 @@ export const RUNTIME_SERVICE_CATALOGUE = {
     drowseArchiveInstall: exposed("drowse_import_manifold_pack"),
     drowseArchiveExport: exposed("drowse_export_manifold_pack"),
     drowseArchiveDelete: exposed("drowse_delete_manifold_pack"),
+  },
+  platonic: {
+    exportAnchors: exposed("drowse_export_anchors"), transfer: exposed("drowse_platonic_transfer"),
+    exportCircuit: exposed("drowse_export_circuit"), transferCircuit: exposed("drowse_transfer_circuit"),
+  },
+  compiler: {
+    distill: exposed("drowse_compile_probe"), backfill: exposed("drowse_backfill_probe"),
+    divergence: exposed("drowse_probe_divergence"),
   },
   witness: {
     seal: exposed("drowse_witness_seal"), openAudit: exposed("drowse_witness_open_audit"),

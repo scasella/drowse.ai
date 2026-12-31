@@ -291,7 +291,7 @@ export class DrowseSampler {
   private readonly temperature: number;
   private readonly topP: number;
   private readonly topK: number;
-  private readonly random: LehmerRandom | null;
+  private random: LehmerRandom | null;
   private readonly appeared = new Map<number, number>();
   private readonly bias: ReadonlyArray<readonly [number, number]>;
 
@@ -344,6 +344,7 @@ export class DrowseSampler {
     topLogprobCount = 0,
     oddsCount = 0,
     forcedTokenId: number | null = null,
+    pulse?: number,
   ): DrowseSamplerResult {
     if (logits.length < this.vocabSize) {
       throw new DrowseSamplerError("The logits row is shorter than the vocabulary");
@@ -362,14 +363,15 @@ export class DrowseSampler {
         }
       }
     }
-    const pool = this.deterministic ? 1 : this.topK;
+    const greedy = this.deterministic && pulse === undefined;
+    const pool = greedy ? 1 : this.topK;
     const ids = topKIndices(row, pool);
     if (ids.length === 0) throw new DrowseSamplerError("The logits row has no finite entry");
     const top = row[ids[0]];
     // `sampleDrowseTopKTopP` divides every candidate by `supportMass` (and compares cumulative
     // mass against `topP * topKMass`), so the full-vocabulary normalizer cancels out identically.
     // Computing `exp` only on the top-k pool avoids ~250K wasted `Math.exp` calls per decode step.
-    const inverse = 1 / this.temperature;
+    const inverse = 1 / (pulse ?? this.temperature);
     const probabilities = new Float64Array(ids.length);
     let poolSum = 0;
     for (let i = 0; i < ids.length; i += 1) {
@@ -380,11 +382,14 @@ export class DrowseSampler {
     if (poolSum > 0 && Number.isFinite(poolSum)) {
       for (let i = 0; i < ids.length; i += 1) probabilities[i] /= poolSum;
     }
-    const uniform = this.random === null ? 0 : this.random.next();
+    if (!greedy && !this.random) {
+      this.random = new LehmerRandom(this.params.seed === null ? randomLehmerState() : drowseSamplerSeed(this.params.seed));
+    }
+    const uniform = greedy ? 0 : this.random!.next();
     const result = sampleDrowseTopKTopP(
       probabilities,
       ids,
-      this.topP,
+      pulse === undefined ? this.topP : this.params.topP || 1,
       this.topK,
       uniform,
       selectedTokenIds,

@@ -23,6 +23,10 @@
 // The live R-lens and SAE readouts run on the loaded model's resident lens matrices and SAE
 // encoder (`residentReadouts.ts`), freed with the model.
 
+import { distill } from "./browserCompiler";
+import { backfillProbe, divergence, ReflexRun } from "./browserReflex";
+import { exportAnchors, transfer, exportCircuit, transferCircuit } from "./browserPlatonic";
+import type { ResearchContext } from "./browserVerify";
 import { BrowserWitness } from "./browserWitness";
 import type { RuntimeProgressEvent, RuntimeServiceRequest } from "../../../lib/runtime/contracts";
 import type { WSGenerateRequest, WSServerMessage, WSSubmitRequest } from "../../../lib/types";
@@ -76,12 +80,13 @@ export type MelatoninBackendRuntime = Pick<
   | "renderPrompt" | "stopStrings" | "decode" | "tokenize" | "resetSession" | "forward" | "prepareSteering"
   | "capabilities" | "thinkingProfile" | "unitGates" | "prepareCaptureRows" | "capturePreparedRow" | "free"
   | "unembeddingRows"
-> & Partial<Pick<MelatoninRuntime, "context" | "model" | "settings" | "releasePrepared" | "modelConfig" | "contentSkipIds">>;
+> & Partial<Pick<MelatoninRuntime, "context" | "model" | "settings" | "releasePrepared" | "modelConfig" | "contentSkipIds" | "capturePreparedPositions">>;
 
 /** A fitting request's context on melatonin. */
 export type MelatoninAuthoringContext = BrowserManifoldFittingContext<CompiledMelatoninSteering>;
 
 export interface MelatoninBackendOptions {
+  installedArchive?(name:string,signal:AbortSignal): Promise<Blob>;
   drowseVersion: string;
   template?(key: string, progress: (event: RuntimeProgressEvent) => void): Promise<import("../../../lib/types").TemplateDetail>;
   /** The session's core pack compiler, its installed manifolds included. */
@@ -257,7 +262,7 @@ export class MelatoninBackend implements BrowserModelBackend {
   ): Promise<unknown> {
     throwIfAborted(signal);
     if (this.researching) throw backendError("BUSY", "Wait for the research run to finish");
-    if (request.service === "verify" || request.service === "witness") {
+    if (["verify","witness","compiler","platonic"].includes(request.service)) {
       const runtime = this.runtime, loom = this.requireLoom(), load = this.requireLoadRequest();
       if (!runtime || loom.busy) throw backendError("BUSY", "Wait for model generation to finish");
       const compiler = this.requireCompiler();
@@ -270,7 +275,7 @@ export class MelatoninBackend implements BrowserModelBackend {
       };
       const timer = setInterval(emit, 15_000);
       try {
-        const result = await this.witness.request({
+        const ctx: ResearchContext = {
           runtime, compiler, modelId: load.model.id, signal, generation: this.generationPort(runtime),
           system: loom.systemPrompt,
           compile: async expression => this.bind(runtime, await this.compile(expression)),
@@ -283,7 +288,29 @@ export class MelatoninBackend implements BrowserModelBackend {
             step = label;
             if (performance.now() - last > 500) emit();
           },
-        }, loom, { model_source_fingerprint: load.variant.modelIdentitySha256,
+        };
+        const [body,options] = request.args;
+        if (request.service === "compiler" || request.service === "platonic") {
+          emit();
+          switch (request.service + "." + request.method) {
+            case "compiler.distill": return await distill(ctx,body as Parameters<typeof distill>[1]);
+            case "compiler.backfill":
+              try { return await backfillProbe(ctx,loom,body as string,options as Parameters<typeof backfillProbe>[3]); }
+              finally { runtime.releasePrepared?.(); runtime.resetSession(); }
+            case "compiler.divergence": return divergence(loom,body as Parameters<typeof divergence>[1],options as string);
+            case "platonic.exportAnchors": return await exportAnchors(ctx,body as Parameters<typeof exportAnchors>[1],this.options.installedArchive);
+            case "platonic.transfer": return await transfer(ctx,body as Parameters<typeof transfer>[1],
+              name => this.options.installedArchive!(name,signal));
+            case "platonic.exportCircuit":
+            case "platonic.transferCircuit":
+              if (!this.units) throw new Error("This model does not serve unit sites");
+              return request.method === "exportCircuit"
+                ? await exportCircuit(ctx,this.units,body as Parameters<typeof exportCircuit>[2])
+                : await transferCircuit(ctx,this.units,body as Parameters<typeof transferCircuit>[2]);
+            default: throw new Error("Unknown research operation");
+          }
+        }
+        const result = await this.witness.request(ctx, loom, { model_source_fingerprint: load.variant.modelIdentitySha256,
           loaded_model_fingerprint: load.variant.runtimeIdentitySha256, drowse_version: this.options.drowseVersion }, request);
         throwIfAborted(signal);
         return result;
@@ -317,6 +344,13 @@ export class MelatoninBackend implements BrowserModelBackend {
     onAdmitted: () => void = () => undefined,
   ): Promise<BrowserGenerationPerformance | void> {
     if (this.researching) throw backendError("BUSY", "Wait for the research run to finish");
+    if (request.reflexes?.length) {
+      new ReflexRun(request.reflexes);
+      const ports = this.requireCompiler().geometryReadPorts();
+      for (const rule of request.reflexes) {
+        if (rule.kind !== "anti_collapse" && !ports.has(rule.probe!)) throw new Error("Attach the specified geometry probe");
+      }
+    }
     const generation = this.requireLoom().generate(request, emit);
     onAdmitted();
     await generation;

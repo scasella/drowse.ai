@@ -4,6 +4,8 @@
 </script>
 
 <script lang="ts">
+  import CircuitTransfer from "./CircuitTransfer.svelte";
+  import { runtimeClient } from "../../lib/runtime/client";
   // The Units room (the Units canvas): the model's neurons, its attention's and its heads on this conversation, read at
   // the token cursor (TokenStrip: a token of any turn, prompt tokens included, or the whole reply).
   // The atlas draws every layer as a column of its units (UnitAtlas): the strongest of each layer at
@@ -439,6 +441,7 @@
       </div>
     </div>
 
+    {#if runtimeClient.platonic}<CircuitTransfer service={runtimeClient.platonic} {selected} />{/if}
     <section class="atlas-sec" aria-label="Atlas" bind:clientWidth={atlasWidth}>
       <div class="over">
         <span class="ah">

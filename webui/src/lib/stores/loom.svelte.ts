@@ -669,7 +669,7 @@ export async function loomNote(node_id: string, text: string): Promise<void> {
 export async function loomRegenerateNode(
   nodeId: string,
   n: number = 1,
-  opts: { recipe_override?: string | null } = {},
+  opts: { recipe_override?: string | null; reflexes?: import("../types").ReflexSpec[] } = {},
 ): Promise<void> {
   if (!loomTree.loaded) return;
   const node = loomTree.nodes.get(nodeId);
@@ -681,6 +681,7 @@ export async function loomRegenerateNode(
       parent_node_id: parentId,
       append_same_role: false,
       n,
+      reflexes: opts.reflexes,
       recipe_override: opts.recipe_override ?? undefined,
       generate_seat: node.role,
     });
@@ -693,7 +694,7 @@ export async function loomRegenerateNode(
  * callers. Chat message controls call ``loomRegenerateNode`` directly. */
 export async function loomRegenerateActive(
   n: number = 1,
-  opts: { recipe_override?: string | null } = {},
+  opts: { recipe_override?: string | null; reflexes?: import("../types").ReflexSpec[] } = {},
 ): Promise<void> {
   const activeId = loomTree.active_node_id;
   if (!activeId) return;
@@ -705,7 +706,7 @@ export async function loomRegenerateActive(
  *  node supplies context only, while its role determines the reply seat. */
 export async function loomContinueFromCommitted(
   nodeId: string,
-  opts: { n?: number; recipe_override?: string | null } = {},
+  opts: { n?: number; recipe_override?: string | null; reflexes?: import("../types").ReflexSpec[] } = {},
 ): Promise<void> {
   if (!loomTree.loaded) return;
   const node = loomTree.nodes.get(nodeId);
@@ -714,6 +715,7 @@ export async function loomContinueFromCommitted(
     await sendGenerate({
       parent_node_id: node.id,
       n: opts.n ?? 1,
+      reflexes: opts.reflexes,
       recipe_override: opts.recipe_override ?? undefined,
       generate_seat: node.role === "user" ? "assistant" : "user",
     });

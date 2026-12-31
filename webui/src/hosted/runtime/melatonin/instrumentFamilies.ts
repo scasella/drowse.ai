@@ -48,7 +48,7 @@ export type InstrumentFamilyFactory = (
 /** The geometry family: every attached geometry probe drowse-core can read. */
 const geometryFamily: InstrumentFamilyFactory = ({ compiler, plan }) =>
   geometryReads(compiler.geometryReadPorts(), {
-    live: compiler.geometryLiveEnabled(),
+    live: compiler.geometryLiveEnabled() || !!plan.forceGeometry || !!plan.reflexes?.some(r => r.kind !== "anti_collapse"),
     subspace: plan.sampling?.persist_subspace_coords === true,
     nLayers: compiler.layerCount(),
   });

@@ -219,8 +219,77 @@ function tool(options: ToolOptions): AppTool {
   };
 }
 
+function platonicTools(): AppTool[] {
+  const available = (ctx: ToolContext) => ctx.runtime?.platonic
+    ? null : "Model transfer unavailable.";
+  const contrast = objectSchema({ prompt: text("User prompt"), positive: text("Positive completion"),
+    negative: text("Negative completion"), direction: nullable({ type: "integer", enum: [-1, 1] }) }, ["prompt"]);
+  const probes = { type: "array", minItems: 1, maxItems: 128, items: contrast };
+  const sign = { type: "integer", enum: [-1, 0, 1] };
+  const signature = objectSchema({ source_model_id: text("Source model"), n_layers: integer(1), probe_prompts: probes,
+    effect_sign: sign, units: { type: "array", items: objectSchema({
+      unit: name, kind: choices("head", "ov"), relative_depth: number,
+      profile: { type: "array", items: number }, top_probe_indices: { type: "array", items: integer() }, effect_sign: sign,
+    }, ["unit", "kind", "relative_depth", "profile", "effect_sign"]) } },
+    ["source_model_id", "n_layers", "probe_prompts", "units", "effect_sign"]);
+  return [
+    tool({ name: "drowse_export_anchors", group: "artifacts", services: ["platonic.exportAnchors"], available, readOnly: true,
+      description: "Return an installed fitted pack with portable anchors as a base64 .drowse archive.",
+      inputSchema: objectSchema({ name, anchor_prompts: strings }, ["name"]),
+      execute(input, ctx) { ctx.assertWorkspaceIdle?.(); return runtime(ctx).platonic!.exportAnchors(request(input)); } }),
+    tool({ name: "drowse_platonic_transfer", group: "artifacts", services: ["platonic.transfer"], available, readOnly: true,
+      description: "Score held-out anchors for an installed pack. Or provide a base64 .drowse archive.",
+      inputSchema: objectSchema({ name, archive_base64: text("Portable archive", 90000000), seed: integer(), n_nulls: integer(1, 9999) }),
+      async execute(input, ctx) {
+        ctx.assertWorkspaceIdle?.();
+        const result = await runtime(ctx).platonic!.transfer(request(input));
+        if (result.saved_variant) await reconcile(ctx, "artifacts");
+        return result;
+      } }),
+    tool({ name: "drowse_export_circuit", group: "instruments", services: ["platonic.exportCircuit"], available, readOnly: true,
+      description: "Extract a portable signature of attention heads and gated OV neurons on probe prompts.",
+      inputSchema: objectSchema({ units: strings, probe_prompts: { ...probes, items: { anyOf: [text("Yes/no probe"), contrast] } } },
+        ["units", "probe_prompts"]),
+      execute(input, ctx) { ctx.assertWorkspaceIdle?.(); return runtime(ctx).platonic!.exportCircuit(request(input)); } }),
+    tool({ name: "drowse_transfer_circuit", group: "instruments", services: ["platonic.transferCircuit"], available, readOnly: true,
+      description: "Match a signature on the loaded model and test joint mean ablation against random circuits.",
+      inputSchema: objectSchema({ signature, contrast_items: probes, seed: integer(),
+        n_null_circuits: integer(1, 99), depth_tolerance: integer() }, ["signature", "contrast_items"]),
+      execute(input, ctx) { ctx.assertWorkspaceIdle?.(); return runtime(ctx).platonic!.transferCircuit(request(input)); } }),
+  ];
+}
+
 export function createServiceTools(revision?: () => string): AppTool[] {
   return [
+    ...platonicTools(),
+    tool({ name: "drowse_compile_probe", group: "artifacts", services: ["compiler.distill"], readOnly: true,
+      available: ctx => ctx.runtime?.compiler ? null : "This runtime cannot distill probes.",
+      description: "Fit a scanner and compact coordinate rule from a geometry teacher. Returns held-out metrics, saturation and source.",
+      inputSchema: objectSchema({ selector: name, probe: name, domain: choices("auto", "code", "trace", "prose"),
+        layer_band: choices("all", "middle", "late"),
+        layers: { type: "array", items: integer(), minItems: 1, maxItems: 256 },
+        texts: { type: "array", items: text("Document", 65536), minItems: 4, maxItems: 2048 },
+        labels: { type: "array", items: integer(0, 1), minItems: 4, maxItems: 2048 }, seed: integer(), holdout_frac: number, holdout_fraction: number,
+        max_weights: integer(1, 256), fidelity_threshold: number }, ["texts"]),
+      execute(input, ctx) {
+        ctx.assertWorkspaceIdle?.();
+        if (!input.probe && !input.selector) throw new ToolError("MISSING_TEACHER", "Choose a probe or fitted selector");
+        return runtime(ctx).compiler!.distill(request(input));
+      } }),
+    tool({ name: "drowse_backfill_probe", group: "analysis", services: ["compiler.backfill"], consequential: true,
+      available: ctx => ctx.runtime?.compiler ? null : "Probe backfill unavailable.",
+      description: "Replay an attached geometry probe on recent Loom turns and update their saved readings.",
+      inputSchema: objectSchema({ name, leaf_node_id: name, max_nodes: integer(1, 128) }, ["name"]),
+      execute(input, ctx) {
+        ctx.assertWorkspaceIdle?.();
+        return changed(ctx, "tree", () => runtime(ctx).compiler!.backfill(input.name as string, request(input, ["name"])));
+      } }),
+    tool({ name: "drowse_probe_divergence", group: "analysis", services: ["compiler.divergence"], readOnly: true,
+      available: ctx => ctx.runtime?.compiler ? null : "Divergence unavailable.",
+      description: "Compare visible token probabilities with an oriented probe. Returns half-open spans, not truth labels.",
+      inputSchema: objectSchema({ node_id: name, probe_name: name, mu: number, sigma: number,
+        conf_floor: number, doubt_ceiling: number, p_token: { type: "array", items: nullable(number) } }, ["node_id", "probe_name"]),
+      execute: (input, ctx) => runtime(ctx).compiler!.divergence(request(input)) }),
     ...createWitnessTools(revision),
     tool({ name: "drowse_list_sessions", group: "models", services: ["sessions.list"], surfaces: ["session_admin"], readOnly: true,
       description: "List the server's session inventory with model and device details. This dashboard targets the default session; this action does not switch sessions or return credentials.",

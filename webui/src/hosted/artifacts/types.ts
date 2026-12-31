@@ -47,7 +47,8 @@ export interface DrowseArchiveFileRecord {
  * per-entry `files` map 6.0 wrote is provenance and goes unread, as drowse 6.1 reads it.
  */
 export interface DrowseArchivePackManifest {
-  format_version: 1;
+  format_version: 1 | 2;
+  portable_anchors?: typeof ANCHOR_PATHS;
   kind: "drowse-manifold";
   producer: { name: "drowse"; version: string };
   primary: string;
@@ -115,7 +116,20 @@ export interface DrowseArchiveFittedArtifact {
   readonly modelSourceFingerprint: string | null;
 }
 
+export const ANCHOR_PATHS = { manifest: "anchors/manifest.json", projections: "anchors/projections.safetensors" } as const;
+export interface PortableAnchors {
+  source_model_id: string;
+  source_model_fingerprint: string;
+  nodes_sha256: string;
+  n_layers: number;
+  prompts: string[];
+  projections: Record<number,number[][]>;
+  direction_null_projections: Record<number,number[][][]>;
+  cross_covariance_spectra: Record<number,number[]>;
+}
+
 export interface VerifiedDrowseArchive extends InspectedDrowseArchive {
+  readonly anchors?: PortableAnchors;
   readonly manifest: Readonly<DrowseArchiveManifest>;
   readonly verifiedAt: number;
   /** The closure entries read and staged, with the digests computed while reading them. */
