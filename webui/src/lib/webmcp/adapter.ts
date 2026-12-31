@@ -28,6 +28,16 @@ function canonicalInput(value: unknown): unknown {
 }
 
 export class WebMcpAdapter {
+  private auditId: string | null = null;
+
+  private unavailable(tool: AppTool, context: ToolContext): string | null {
+    if (this.auditId && !["drowse_witness_verify", "drowse_witness_replay", "drowse_witness_sign",
+      "drowse_list_actions", "drowse_read_result", "drowse_select_tool_group"].includes(tool.name)) {
+      return "This tab is bound to a read-only witness audit.";
+    }
+    return tool.available?.(context) ?? null;
+  }
+
   private tools = new Map<string, AppTool>();
   private registrations = new Map<string, { lifetime: AbortController; tool: AppTool }>();
   private calls = new Map<string, { input: string; result: Promise<unknown>; pending: boolean }>();
@@ -59,7 +69,7 @@ export class WebMcpAdapter {
   list(): Array<{ name: string; title: string; group: string; available: boolean; reason: string | null }> {
     const context = this.options.context(this.lifetime.signal);
     return [...this.tools.values()].map(tool => {
-      const reason = tool.available?.(context) ?? null;
+      const reason = this.unavailable(tool, context);
       return { name: tool.name, title: tool.title, group: tool.group, available: reason === null, reason };
     });
   }
@@ -69,7 +79,7 @@ export class WebMcpAdapter {
   describe(name: string): unknown {
     const tool = this.tools.get(name);
     if (!tool) throw new ToolError("not_found", "Unknown action. List actions for this route first.");
-    const reason = tool.available?.(this.options.context(this.lifetime.signal)) ?? null;
+    const reason = this.unavailable(tool, this.options.context(this.lifetime.signal));
     return {
       name: tool.name, title: tool.title, description: tool.description,
       group: tool.group, scope: tool.scope, input_schema: this.schema(tool), annotations: tool.annotations,
@@ -86,13 +96,13 @@ export class WebMcpAdapter {
       const context = this.options.context(this.lifetime.signal);
       for (const [name, registration] of this.registrations) {
         const tool = this.tools.get(name);
-        if (tool !== registration.tool || (this.options.visible && !this.options.visible(tool)) || tool.available?.(context)) {
+        if (tool !== registration.tool || (this.options.visible && !this.options.visible(tool)) || this.unavailable(tool, context)) {
           registration.lifetime.abort();
           this.registrations.delete(name);
         }
       }
       for (const tool of this.tools.values()) {
-        if (this.disposed || this.registrations.has(tool.name) || (this.options.visible && !this.options.visible(tool)) || tool.available?.(context)) continue;
+        if (this.disposed || this.registrations.has(tool.name) || (this.options.visible && !this.options.visible(tool)) || this.unavailable(tool, context)) continue;
         const lifetime = new AbortController();
         const abort = () => lifetime.abort();
         this.lifetime.signal.addEventListener("abort", abort, { once: true });
@@ -124,10 +134,9 @@ export class WebMcpAdapter {
   }
 
   private schema(tool: AppTool): InputSchema {
-    if (tool.annotations.readOnlyHint || tool.direct) return tool.inputSchema;
-    const extend = (schema: InputSchema): InputSchema => ({
+    if ((tool.annotations.readOnlyHint && tool.group !== "witness") || tool.direct) return tool.inputSchema;
+    const extend = (schema: InputSchema): InputSchema => schema.anyOf ? { ...schema, anyOf: schema.anyOf.map(extend) } : ({
       ...schema,
-      ...(schema.anyOf ? { anyOf: schema.anyOf.map(extend) } : {}),
       properties: {
         ...schema.properties,
         request_id: { type: "string", minLength: 1, maxLength: 128, description: "Reuse this ID when reconciling an uncertain call; changed inputs require a new ID." },
@@ -145,44 +154,67 @@ export class WebMcpAdapter {
       if (this.disposed) throw new ToolError("unavailable", "This page's tools have been disposed. Discover tools again.");
       const tool = this.tools.get(name);
       if (!tool) throw new ToolError("unavailable", "This tool is no longer available. Discover tools again.");
+      if (this.auditId) {
+        const reason = this.unavailable(tool, this.options.context(signal));
+        if (reason) throw new ToolError("unavailable", reason);
+      }
       validateInput(this.schema(tool), value);
       if (tool.direct) return await tool.execute(structuredClone(value) as Record<string, unknown>, this.options.context(signal));
       const input = structuredClone(value) as Record<string, unknown>;
+      if (this.auditId && tool.group === "witness" && input.audit_id !== this.auditId) {
+        throw new ToolError("unavailable", "This tab is bound to a different audit.");
+      }
       const serialized = JSON.stringify(canonicalInput(input));
       if (serialized.length > 2 * 1024 * 1024) throw new ToolError("invalid_input", "Use the file import interface for inputs larger than 2 MiB.");
-      const key = !tool.annotations.readOnlyHint && typeof input.request_id === "string" ? `${name}:${input.request_id}` : null;
+      const opening = name === "drowse_witness_open_audit";
+      // A ticket is a bearer capability. Keep it out of durable request receipts.
+      const receipts = tool.group === "witness" || tool.annotations.readOnlyHint ? null : this.receipts;
+      const key = (!tool.annotations.readOnlyHint || tool.group === "witness") && typeof input.request_id === "string" ? `${name}:${input.request_id}` : null;
+
       const fingerprint = key ? requestFingerprint(serialized) : null;
       const run = async () => {
         signal.throwIfAborted();
         if (this.disposed || this.tools.get(name) !== tool) throw new ToolError("unavailable", "The page or runtime changed. Discover tools again.");
         const context = this.options.context(signal);
-        const reason = tool.available?.(context);
+        const reason = this.unavailable(tool, context);
         if (reason) throw new ToolError("unavailable", reason);
         if (input.expected_revision !== undefined && input.expected_revision !== this.options.revision?.()) {
           throw new ToolError("stale_state", "The workspace changed. Read its current state before applying this change.");
         }
-        if (key && fingerprint) this.receipts?.start(key, fingerprint);
+        if (this.auditId && tool.group === "witness" && input.audit_id !== this.auditId) {
+          throw new ToolError("unavailable", "This tab is bound to a different audit.");
+        }
+        if (key && fingerprint) receipts?.start(key, fingerprint);
         delete input.expected_revision;
         let output: unknown;
         try {
           const result = await tool.execute(input, context);
           if (this.disposed || epoch !== this.dataEpoch) throw new DOMException("The page context changed during this action.", "AbortError");
+          if (opening) {
+            const id = (result as { audit_id: string }).audit_id;
+            if (!id) throw new ToolError("unavailable", "Missing audit ticket");
+            this.auditId = id;
+            this.calls.clear();
+            this.results.clear();
+            this.resultBytes = 0;
+            await this.refresh();
+          }
           output = say({ ok: true, data: result ?? null, ...(this.options.revision ? { revision: this.options.revision() } : {}) });
         } catch (error) {
           output = this.disposed || epoch !== this.dataEpoch
             ? { ok: false, error: { code: tool.annotations.readOnlyHint ? "cancelled" : "reconcile_required", message: "The page context changed during this action. It may have completed; read current state before retrying." } }
             : say({ ok: false, error: actionError(error) });
         }
-        if (key && fingerprint && !this.disposed && epoch === this.dataEpoch) this.receipts?.finish(key, fingerprint, whole ? this.bound(output) : output);
+        if (key && fingerprint && !this.disposed && epoch === this.dataEpoch) receipts?.finish(key, fingerprint, whole ? this.bound(output) : output);
         return output;
       };
-      if (tool.annotations.readOnlyHint) return await run();
+      if (tool.annotations.readOnlyHint && !key) return await run();
       const prior = key ? this.calls.get(key) : null;
       if (prior) {
         if (prior.input !== fingerprint) throw new ToolError("request_conflict", "This request ID was already used with different inputs.");
         return await prior.result;
       }
-      const recovered = key && fingerprint ? this.receipts?.get(key, fingerprint) : null;
+      const recovered = key && fingerprint ? receipts?.get(key, fingerprint) : null;
       if (recovered) {
         if (recovered.state === "complete") return recovered.result;
         const job = this.options.context(signal).jobs.list().find(item => item.requestId === input.request_id);

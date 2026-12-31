@@ -1749,3 +1749,238 @@ export interface VectorInfo {
   layers: number[];
   metadata: Record<string, unknown>;
 }
+
+export interface AttestationJSON {
+  auditor_id: string;
+  model: string;
+  verdict: "APPROVED" | "VETOED";
+  findings: string[];
+  bundle_sha256: string;
+  timestamp_utc: string;
+  algorithm: string;
+  signature: string;
+}
+
+export interface AuditTicketJSON {
+  audit_id: string;
+  bundle_sha256: string;
+  workspace_revision: number | null;
+  read_only: boolean;
+}
+
+export interface CrossedS4JSON {
+  result_id?: string;
+  protocol: "crossed_s4";
+  n_items: number;
+  recall: number;
+  s4: number;
+  s2_dir0: number;
+  s2_dir1: number;
+  foil_margin: number;
+  clause_bias_warning: boolean;
+}
+
+export interface EnvelopePointJSON {
+  alpha: number;
+  mean_kl: number | null;
+  repetition_rate: number;
+  mean_entropy: number | null;
+  perplexity: number | null;
+  target_shift: number | null;
+  naturalness_dist: number | null;
+  zone: "safe" | "caution" | "collapse";
+}
+
+export interface ModelXRayJSON {
+  model_id: string;
+  seed: number;
+  checks: Record<string, unknown>;
+  loaded_model_fingerprint: string | null;
+  model_source_fingerprint: string | null;
+  result_id: string;
+}
+
+export interface MultiFoilJSON {
+  result_id?: string;
+  protocol: "multi_foil";
+  n_items: number;
+  n_families: number;
+  recall: number;
+  delta_specific: number;
+  ungated_specificity: number;
+  ci95: number[];
+  p_value: number;
+}
+
+export interface NullArenaJSON {
+  result_id?: string;
+  selector: string;
+  alpha: number;
+  seed: number;
+  target_delta: number;
+  null_deltas: number[];
+  null_mean: number;
+  null_p95: number;
+  null_max: number;
+  p_value: number;
+  percentile: number;
+  verdict: "VERIFIED_CAUSAL" | "BORDERLINE" | "INDISTINGUISHABLE_FROM_NULL";
+}
+
+export interface StabilityEnvelopeJSON {
+  result_id?: string;
+  selector: string;
+  points: EnvelopePointJSON[];
+  safe_max_alpha: number | null;
+  caution_max_alpha: number | null;
+  collapse_alpha: number | null;
+}
+
+export interface WitnessReplayJSON {
+  total: number;
+  exact_matches: number;
+  exact_match_rate: number;
+  max_logprob_drift: number;
+  max_logit_drift: number | null;
+  max_metric_drift: number;
+}
+
+export interface WitnessSealJSON {
+  bundle?: import("./witness/verifyWitnessBundle").WitnessBundle;
+  bundle_sha256: string;
+  filename: string;
+  protocol: string;
+}
+
+export interface WitnessVerificationJSON {
+  bundle_sha256?: string;
+  status: string;
+  tamper_detected: boolean;
+  discrepancies: number;
+  findings: string[];
+  summary: Record<string, unknown>;
+  predicates: Record<string, boolean>;
+}
+
+export interface AnchorExport {
+  filename: string;
+  archive_base64: string;
+}
+
+export interface CircuitSignature {
+  source_model_id: string;
+  n_layers: number;
+  probe_prompts: ContrastItem[];
+  units: UnitSignature[];
+  effect_sign: -1 | 0 | 1;
+}
+
+export interface CircuitTransferReport {
+  source_model_id: string;
+  target_model_id: string;
+  matches: Record<string, string>;
+  similarities: Record<string, number>;
+  shifts: number[];
+  predicted_directions: number[];
+  fraction_predicted_direction: number;
+  null_rates: number[];
+  p_value: number;
+}
+
+export interface ContrastItem {
+  prompt: string;
+  positive?: string;
+  negative?: string;
+  direction?: -1 | 1 | null;
+}
+
+export interface PlatonicTransferResponse {
+  source_model_id: string;
+  target_model_id: string;
+  layers: TransferredLayer[];
+  reality_score: number;
+  pearson: number;
+  spearman: number;
+  sign_agreement: number;
+  p_value: number;
+  verdict: "UNIVERSAL_CONCEPT" | "PARTIAL_TRANSFER" | "MODEL_SPECIFIC_QUIRK";
+  null_scores: number[];
+  direction_null_scores: number[];
+  direction_p_value: number | null;
+  excess_reality_score: number | null;
+  train_indices: number[];
+  held_out_indices: number[];
+  saved_variant?: string;
+}
+
+export interface CompileResponse {
+  format_version: number;
+  model: string;
+  selector: string;
+  domain: string;
+  seed: number;
+  train_count: number;
+  heldout_indices: number[];
+  label_source: string;
+  teacher_auroc: number | null;
+  teacher_microseconds_per_doc: number;
+  layers: number[];
+  tier1: CompiledRule;
+  tier2: CompiledRule;
+  tier2_input: string;
+  fidelity_threshold: number;
+  fidelity_metric: string;
+  fidelity: number | null;
+  tier1_saturated: boolean;
+  boundary: string;
+  sha256: string;
+  sources: Record<string, string>;
+}
+
+export interface BackfillReport {
+  node_ids: string[];
+  tokens_updated: number;
+  skipped: string[];
+  skip_reasons: Record<string, string>;
+}
+
+export interface DivergenceReport {
+  divergence: (number | null)[];
+  spans: DoubtSpan[];
+  mean_divergence: number | null;
+  peak_divergence: number | null;
+  scored_tokens: number;
+  flagged_tokens: number;
+}
+
+export interface UnitSignature {
+  unit: string;
+  kind: "head" | "ov";
+  relative_depth: number;
+  profile: number[];
+  top_probe_indices?: number[];
+  effect_sign: -1 | 0 | 1;
+}
+
+export interface TransferredLayer {
+  source_layer: number;
+  target_layer: number;
+  cross_covariance_singular_values: number[];
+}
+
+export interface CompiledRule {
+  bias: number;
+  weights: Record<string, number>;
+  heldout_r2: number | null;
+  heldout_spearman: number | null;
+  heldout_teacher_auroc: number | null;
+  heldout_auroc: number | null;
+  microseconds_per_doc: number;
+  speedup_vs_teacher: number;
+}
+
+export interface DoubtSpan {
+  start: number;
+  end: number;
+  peak_divergence: number;
+}

@@ -835,6 +835,12 @@ try {
       detail.fitted[0].diagnostics.picked_k = 99;
       assert.equal(compiler.getManifold("local", "demo").fitted[0].diagnostics.picked_k, 1);
       assert.ok(compiler.compileMelatonin("0.1 local/demo%alert").program !== null);
+      const target = compiler.verificationTarget("local/demo%alert{1}");
+      assert.deepEqual(target.map(t => t.layer), [1]);
+      assert.ok(target[0].write.some(x => Number.isFinite(x) && x !== 0));
+      assert.throws(() => compiler.verificationTarget("local/demo%alert{1}", [0]));
+      const program = compiler.verificationProgram(new Map([[1,target[0].write]]),0.25);
+      try { assert.ok(!program.isEmpty); } finally { program.free(); }
     }
   });
 

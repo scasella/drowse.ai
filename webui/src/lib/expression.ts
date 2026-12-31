@@ -134,9 +134,12 @@ export function formatSubspaceTerm(
   if (entry.ablate) {
     return `${formatBang(`${nameWithVariant(name, entry.variant)}${clause}`, along)}${triggerClause(entry)}`;
   }
-  const position = entry.label ?? entry.coords.map((c) => formatCoeff(c)).join(",");
-  const selector = `${nameWithVariant(name, entry.variant)}%${position}`;
-  return `${formatCoeff(along)} ${selector}${clause}${triggerClause(entry)}`;
+  return `${formatCoeff(along)} ${positionSelector(name, entry)}${triggerClause(entry)}`;
+}
+
+export function positionSelector(name: string, entry: SubspaceSteerEntry | ManifoldSteerEntry): string {
+  const position = entry.label || entry.coords.map((c) => formatCoeff(c)).join(",");
+  return `${nameWithVariant(name, entry.variant)}%${position}${layerClause(entry.layers)}`;
 }
 
 function nameWithVariant(name: string, variant: Variant): string {
@@ -249,10 +252,6 @@ export function formatUnitTerm(name: string, entry: UnitSteerEntry): string {
  *  ``<position>`` is the label form (``emotions%happy``) when ``entry.label`` is
  *  set; otherwise the comma-joined coord list (``emotions%0.3,0.8``). */
 export function formatManifoldTerm(name: string, entry: ManifoldSteerEntry): string {
-  const position = entry.label
-    ? entry.label
-    : entry.coords.map((c) => formatCoeff(c)).join(",");
-  const selector = `${nameWithVariant(name, entry.variant)}%${position}`;
   // Coefficient slot: ``along`` alone, or ``along,onto`` when onto is set — the curved-manifold
   // residual-collapse fraction. The term's sign applies to the whole run, so ``onto`` is written
   // relative to ``along``'s sign, as format_expr writes it: the sign bit, so a −0 along (an agent
@@ -263,5 +262,5 @@ export function formatManifoldTerm(name: string, entry: ManifoldSteerEntry): str
     onto !== 0
       ? `${formatCoeff(entry.blend)},${formatCoeff(negative ? -onto : onto)}`
       : formatCoeff(entry.blend);
-  return `${coeff} ${selector}${layerClause(entry.layers)}${triggerClause(entry)}`;
+  return `${coeff} ${positionSelector(name, entry)}${triggerClause(entry)}`;
 }

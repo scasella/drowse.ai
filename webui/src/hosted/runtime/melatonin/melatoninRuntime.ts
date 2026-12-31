@@ -616,11 +616,15 @@ export class MelatoninRuntime implements MelatoninGenerationEngine {
     };
   }
 
+  releasePrepared(): void {
+    this.prepared?.steering.free();
+    this.prepared = null;
+  }
+
   free(): void {
     if (this.freed) return;
     this.freed = true;
-    this.prepared?.steering.free();
-    this.prepared = null;
+    this.releasePrepared();
     this.session.free();
     this.model.free();
   }

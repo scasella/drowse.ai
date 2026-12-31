@@ -132,7 +132,7 @@ function scriptedCompiler(core) {
 function loadRequest(overrides = {}) {
   return {
     model: { id: "fixture-model", displayName: "Fixture", description: "fixture", sourceUrl: "https://example.test/model", license: "Apache-2.0", languages: ["en"], variants: [] },
-    variant: { id: "fixture-f16", thinkingProfile: null, runtimeIdentity: { model: { weightFormat: "safetensors-f16" } } },
+    variant: { id: "fixture-f16", modelIdentitySha256: "a".repeat(64), runtimeIdentitySha256: "b".repeat(64), thinkingProfile: null, runtimeIdentity: { model: { weightFormat: "safetensors-f16" } } },
     requiredCorePack: { id: "fixture-core" },
     contextTokens: 64,
     adapter: {},
@@ -205,6 +205,18 @@ try {
     () => {},
   );
   assert.equal(runtime.prepared.length, preparedBefore);
+
+  // A read-only Loom ticket uses the exact live prompt, replays without an edit and expires on navigation.
+  const witness = (method, body) => backend.request(service("witness",method,[body]), () => {}, new AbortController().signal);
+  const before = await backend.request(service("tree","get"), () => {}, request.signal);
+  const { audit_id } = await witness("openAudit",{ workspace_revision: before.rev });
+  assert.equal((await witness("verify",{ audit_id })).status,"PASS");
+  const replay = await witness("replay",{ audit_id });
+  assert.equal(replay.total,3);
+  assert.equal(replay.exact_matches,3);
+  assert.deepEqual(await backend.request(service("tree","get"), () => {}, request.signal),before);
+  await backend.request(service("tree","navigate",[before.root_id]), () => {}, request.signal);
+  await assert.rejects(witness("verify",{ audit_id }), /revision changed/);
 
   // A user stop mid-decode cancels the generation.
   const stopping = new ScriptedRuntime({ answer: [0, 0, 0, 0, 0, 0, 0, 0] });

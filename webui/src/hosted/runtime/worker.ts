@@ -25,6 +25,7 @@ import { parseUnitRef } from "./steeringExpression";
 import { LensPreparation, type LensFiles } from "./lensPreparation";
 import {
   isRuntimeServiceMethod,
+  RUNTIME_SERVICE_METHODS,
   RUNTIME_PROTOCOL_VERSION,
 } from "../../lib/runtime/contracts";
 import { MEBIBYTE } from "../../lib/runtime/contracts";
@@ -3490,10 +3491,6 @@ const COMMANDS = new Set([
   "storage", "holdings", "load", "unload", "takeover", "request", "submit", "generate",
   "stop",
 ]);
-const SERVICES = new Set<RuntimeServiceRequest["service"]>([
-  "sessions", "profiles", "probes", "manifolds", "templates", "tree",
-  "instruments",
-]);
 const UNSAFE_DOWNLOAD_ADVISORIES = new Set([
   "CALIBRATION_BELOW_PROFILE",
   "DEVICE_MEMORY_BELOW_PROFILE",
@@ -3543,7 +3540,7 @@ function isRuntimeServiceName(
   value: unknown,
 ): value is RuntimeServiceRequest["service"] {
   return typeof value === "string" &&
-    SERVICES.has(value as RuntimeServiceRequest["service"]);
+    Object.hasOwn(RUNTIME_SERVICE_METHODS, value);
 }
 
 function positiveRateOrNull(value: unknown): number | null {

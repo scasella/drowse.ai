@@ -1483,6 +1483,14 @@ try {
     const client = new browserModule.BrowserRuntimeClient(transport, {
       ownsTransport: false,
     });
+    for (const service of ["witness", "verify"]) {
+      for (const method of Object.keys(contracts.RUNTIME_SERVICE_METHODS[service])) {
+        assert.equal(typeof client[service][method], "function");
+        const id = `unloaded-${service}-${method}`;
+        scope.send(request(id, "request", { service, method, args: [{}] }));
+        assert.equal((await response(scope,id)).error.code, "MODEL_RUNTIME_NOT_READY", id);
+      }
+    }
     assert.equal(typeof client.instruments.startPreparation, "function");
     assert.equal(client.instruments.startPreparaton, undefined);
 

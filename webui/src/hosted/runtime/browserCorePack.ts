@@ -407,6 +407,52 @@ export class BrowserFeasibilityCorePackCompiler {
     return this.whiteners.get(layer) ?? null;
   }
 
+  /** Resolve a single unconditional push using the same aliases, variants and layer
+   * clauses as generation. A curved control uses the chord from its neutral foot. */
+  verificationTarget(selector: string, layers?: string | number[]) {
+    const { terms } = parseSteeringExpression("1 " + selector, { manifolds: this.steeringManifolds() });
+    const [term] = terms;
+    if (terms.length !== 1 || term.ablation || term.trigger !== null || term.selector.projection !== null ||
+      term.coefficients[0] !== 1 || term.coefficients[1]) throw new Error("Choose one unconditional push");
+    const resolved = this.resolveTerm(term);
+    const active = this.placeTerms([resolved])[0].layers;
+    const selected = drowseCore.resolveLayerSelector(layers ?? null, active, this.layerMap.length, false);
+    if (!selected.length || selected.some(i => !active.includes(i))) throw new Error("Choose fitted target layers");
+    const profile = resolved.manifoldPosition == null ? this.melatoninProfile(resolved.base) : null;
+    return selected.map(layer => {
+      const metric = this.neutralWhitener(layer);
+      if (!metric) throw new Error("Missing neutral whitener at layer " + layer);
+      const pos = resolved.manifoldPosition;
+      if (profile) return { layer, metric, write: profile.get(layer)!, basis: [] };
+      if (resolved.base.kind === "manifold" && pos != null && isCurvedManifold(resolved.base.manifold)) {
+        const m = resolved.base.manifold;
+        const curve = coreGeometryCurve(m, layer, curveDomain(m.domain), this.hiddenSize);
+        const point = typeof pos === "string" ? m.nodeCoordinates[m.labels.indexOf(pos)] : pos;
+        if (!point) throw new Error("Unknown manifold node");
+        const coords = evaluateCoreCurve(curve, point), foot = evaluateCoreCurve(curve, curve.origin);
+        const write = Float32Array.from({ length: this.hiddenSize }, (_, j) =>
+          curve.basis.reduce((v, axis, k) => v + axis[j] * (coords[k] - foot[k]), 0));
+        return { layer, metric, write, basis: curve.basis };
+      }
+      const fragment = this.pushFragment(resolved, layer, metric);
+      if (!fragment) throw new Error("Missing target direction");
+      return { layer, metric, write: Float32Array.from(fragment.direction), basis: fragment.basis };
+    });
+  }
+
+  /** A temporary profile is never published in the session registry. The caller owns the program. */
+  verificationProgram(writes: Map<number, Float32Array>, alpha: number): CoreProgram {
+    const means = new Map(this.layerMap.map(i => [i, Float32Array.from(this.whiteners.get(i)!.mean)]));
+    const composer = new drowseCore.Composer(this.layerMap.length, means, this.coreWhitener());
+    try {
+      composer.addVector("verify", writes, alpha);
+      return composer.finish();
+    } catch (error) {
+      composer.free();
+      throw error;
+    }
+  }
+
   /** `find`'s selector as native resolves it (`ensure_profile_registered`): one steerable atom's
    *  per-layer direction, an instrument atom's directions (prepared before this call: `jlens/`
    *  words, MLP neurons' writes, `slens/` atoms) or a 2-node manifold folded to its direction. */
@@ -3506,7 +3552,7 @@ function multiplyRows(
 // The compiler's read-side algebra on the neutral whitener's factors: `Σ⁻¹ u` (native
 // `LayerWhitener.apply_inv`), the Mahalanobis norm, and LEACE projection. drowse-core's `Whitener`
 // holds the same; these retire when the compiler lowers steering through drowse-core.
-function applySerializedInverse(
+export function applySerializedInverse(
   whitener: SerializedMahalanobisWhitener,
   values: ArrayLike<number>,
   rows = 1,
@@ -3547,7 +3593,7 @@ function mahalanobisDot(
   return result;
 }
 
-function mahalanobisNorm(
+export function mahalanobisNorm(
   whitener: SerializedMahalanobisWhitener,
   value: ArrayLike<number>,
 ): number {

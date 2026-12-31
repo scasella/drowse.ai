@@ -25,6 +25,8 @@
 
   import { onMount, tick, untrack } from "svelte";
   import { isFittingCancellation } from "../lib/runtime/fittingCancellation";
+  import { runtimeClient } from "../lib/runtime/client";
+  import type { CrossedS4JSON, MultiFoilJSON } from "../lib/types";
   import { getHostedController } from "../lib/runtime/registry";
   import { apiTemplates, describeError } from "../lib/runtime/services";
   import { validateTemplateDraft } from "../lib/templates";
@@ -86,6 +88,39 @@
   let selectedKey = $state("");
   let steerExpr = $state("");
   let scoring = $state(false);
+  type Protocol = "standard" | "crossed_s4" | "multi_foil";
+  const protocols: { value: Protocol; label: string }[] = [
+    { value: "standard", label: "Standard" }, { value: "crossed_s4", label: "Crossed S4" }, { value: "multi_foil", label: "Multi-Foil" },
+  ];
+  let protocol = $state<Protocol>("standard");
+  let drafts = $state({
+    crossed_s4: JSON.stringify([{ authoritative_value: "red", foil_value: "blue", dest_x: "left", dest_y: "right" }], null, 2),
+    multi_foil: JSON.stringify([{ authoritative_value: "red", candidates: ["red", "blue", "green"],
+      query: "Which color is on record?", entity_family: "colors", distractors: ["Neighbor"] }], null, 2),
+  });
+  let report = $state<CrossedS4JSON | MultiFoilJSON | null>(null);
+  let protocolError = $state("");
+  let evaluated = $state("");
+  const specKey = $derived(protocol === "standard" ? "" : JSON.stringify([protocol, drafts[protocol], selectedKey, steerExpr]));
+  async function runProtocol() {
+    if (protocol === "standard" || !runtimeClient.verify || scoring) return;
+    evaluated = specKey;
+    scoring = true;
+    protocolError = "";
+    report = null;
+    try {
+      const items = JSON.parse(drafts[protocol]);
+      if (!Array.isArray(items) || !items.length) throw new Error("Enter a nonempty JSON array of items.");
+      report = await runtimeClient.verify.counterbalanced({
+        protocol, items, template: selectedKey || undefined, steering: steerExpr.trim() || undefined,
+      });
+    } catch (e) {
+      protocolError = e instanceof SyntaxError ? "Check the JSON syntax in the item list." : describeError(e);
+    } finally {
+      scoring = false;
+    }
+  }
+
   let scoreBy: "sum" | "mean" = $state("sum");
   let baseline: ChoiceScores[] | null = $state(null);
   let steered: ChoiceScores[] | null = $state(null);
@@ -318,7 +353,49 @@
 
   <div class="mb-form lab">
     {#if tab === "score"}
-      {#if loading}
+      {#if runtimeClient.verify}
+        <div class="views">
+          <Segmented label="Counterbalanced protocol" value={protocol} options={protocols}
+            onchange={next => { if (!scoring) protocol = next; }} />
+        </div>
+      {/if}
+      {#if protocol !== "standard"}
+        <section class="step" aria-label="Counterbalanced protocol">
+          <p class="dim-note">{protocol === "crossed_s4"
+            ? "Check direct recall and both destination mappings in both clause orders."
+            : "Rotate the conflicting value. Use independent entity families for uncertainty estimates."}</p>
+          <div class="grid2">
+            <label class="field"><span class="label">Context and answer prefix</span>
+              <Select bind:value={selectedKey} disabled={scoring} ariaLabel="Optional template"
+                options={[{ value: "", label: "No template" }, ...templates.map(t => ({
+                  value: `${t.namespace}/${t.name}`, label: `${t.namespace}/${t.name}`,
+                }))]} />
+            </label>
+            <label class="field"><span class="label">Steering</span>
+              <input class="input" placeholder="Optional expression" bind:value={steerExpr} disabled={scoring} />
+            </label>
+          </div>
+          <label class="field"><span class="label">Items · JSON array</span>
+            <textarea class="input" rows="9" spellcheck="false" bind:value={drafts[protocol]} disabled={scoring}></textarea>
+          </label>
+          <div class="submit"><button type="button" class="dw-button" disabled={scoring} onclick={runProtocol}>
+            {scoring ? "Scoring…" : "Run protocol"}</button></div>
+          {#if evaluated === specKey && report}
+            <div class="mf-wash" role="status">
+              <div class="meta">{report.n_items} items · recall {(report.recall * 100).toFixed(1)}%</div>
+              {#if report.protocol === "crossed_s4"}
+                <strong>S4 {(report.s4 * 100).toFixed(1)}%</strong>
+                <div>S2 by order {report.s2_dir0.toFixed(3)} / {report.s2_dir1.toFixed(3)} · foil margin {report.foil_margin.toFixed(3)}</div>
+                {#if report.clause_bias_warning}<b>Clause order bias detected</b>{/if}
+              {:else}
+                <strong>Δ specific {report.delta_specific.toFixed(3)} · p {report.p_value.toPrecision(3)}</strong>
+                <div>Ungated {report.ungated_specificity.toFixed(3)} · 95% CI {report.ci95.map(v => v.toFixed(3)).join(" to ")} · {report.n_families} families</div>
+                {#if report.n_families === 1}<p class="meta">One family cannot estimate between-family variation.</p>{/if}
+              {/if}
+            </div>
+          {:else if evaluated === specKey && protocolError}<p role="alert" class="meta">{protocolError}</p>{/if}
+        </section>
+      {:else if loading}
         <div class="dw-blocks loading-placeholder" role="status" aria-label="Loading templates"><i></i></div>
       {:else if templates.length === 0}
         <div class="dw-empty">

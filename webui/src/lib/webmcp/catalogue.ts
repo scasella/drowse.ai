@@ -39,6 +39,7 @@ export const INTERFACE_CATALOGUE = {
 } satisfies Record<DrawerName, CoverageEntry>;
 
 export const INTERFACE_FAMILIES: Record<string, CoverageEntry> = {
+  witness: exposed("drowse_witness_seal", "drowse_witness_open_audit", "drowse_witness_verify", "drowse_witness_replay", "drowse_witness_sign", "drowse_run_envelope", "drowse_run_null_test", "drowse_run_xray"),
   public_pages: exposed("drowse_about", "drowse_open_page", "drowse_set_theme"),
   agent_context: exposed("drowse_get_state", "drowse_list_actions", "drowse_select_tool_group", "drowse_explain_control", "drowse_read_result"),
   operation_jobs: exposed("drowse_get_job", "drowse_cancel_job", "drowse_reconcile_job"),
@@ -101,6 +102,16 @@ export const RUNTIME_SERVICE_CATALOGUE = {
     drowseArchiveInstall: exposed("drowse_import_manifold_pack"),
     drowseArchiveExport: exposed("drowse_export_manifold_pack"),
     drowseArchiveDelete: exposed("drowse_delete_manifold_pack"),
+  },
+  witness: {
+    seal: exposed("drowse_witness_seal"), openAudit: exposed("drowse_witness_open_audit"),
+    verify: exposed("drowse_witness_verify"), replay: exposed("drowse_witness_replay"),
+    sign: exposed("drowse_witness_sign"), xray: exposed("drowse_run_xray"),
+  },
+  verify: {
+    envelope: exposed("drowse_run_envelope"),
+    nullTest: exposed("drowse_run_null_test"),
+    counterbalanced: interaction("Local protocol runs use the template lab."),
   },
   templates: {
     list: exposed("drowse_list_templates"), get: exposed("drowse_get_template", "drowse_update_template"), create: exposed("drowse_create_template", "drowse_update_template"),

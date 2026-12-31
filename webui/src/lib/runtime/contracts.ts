@@ -1,6 +1,10 @@
 import type { AttentionActivity, AttentionKind, FittedReadJSON, TokenAttention, TokenAttentionOptions, WholePeaks } from "../attention";
 import type { Circuit, CircuitOptions } from "../circuit";
 import type {
+  AnchorExport, CircuitSignature, CircuitTransferReport, ContrastItem, PlatonicTransferResponse,
+  CompileResponse, BackfillReport, DivergenceReport,
+  AuditTicketJSON, WitnessSealJSON, WitnessVerificationJSON, WitnessReplayJSON, AttestationJSON, ModelXRayJSON,
+  CrossedS4JSON, MultiFoilJSON, NullArenaJSON, StabilityEnvelopeJSON,
   CorrelationData,
   CreateDiscoverManifoldRequest,
   CreateManifoldFromTemplateRequest,
@@ -887,7 +891,60 @@ export interface InstalledInstrumentPackActivationResult {
   reloadRequired: false;
 }
 
+
+/** Optional local-model experiments. Hosted and fake runtimes can omit this service. */
+export interface RuntimeVerifyService {
+  envelope(body: {
+    capture?: boolean;
+    selector: string; prompts: string[]; alphas?: string | number[]; max_tokens?: number;
+    thresholds?: { kl_ceiling?: number; repetition_ceiling?: number; entropy_floor?: number; entropy_floor_ratio?: number | null };
+  }): Promise<StabilityEnvelopeJSON>;
+  nullTest(body: {
+    capture?: boolean;
+    selector: string; alpha?: number; n_nulls?: number; seed?: number; layers?: number[] | string;
+    template?: string; value?: string; prompts?: string[]; positive?: string; negative?: string; probe?: string;
+  }): Promise<NullArenaJSON>;
+  counterbalanced(body: {
+    capture?: boolean;
+    protocol: "crossed_s4" | "multi_foil"; items: Record<string, unknown>[]; steering?: string;
+    template?: string; clause_bias_threshold?: number; n_bootstrap?: number; seed?: number;
+  }): Promise<CrossedS4JSON | MultiFoilJSON>;
+}
+
+export interface RuntimeWitnessService {
+  seal(body: {
+    result_id?: string; expected_revision?: number; include_bundle?: boolean;
+    claims?: { id: string; metric: string; op: ">=" | "<=" | ">" | "<" | "=="; threshold: number; claimed_value: number }[];
+    split_lockbox?: { dev_hashes?: string[]; eval_hashes?: string[]; excluded_hashes?: string[] };
+  }): Promise<WitnessSealJSON>;
+  openAudit(body: { bundle_sha256: string } | { workspace_revision: number }): Promise<AuditTicketJSON>;
+  verify(body: { audit_id: string }): Promise<WitnessVerificationJSON>;
+  replay(body: { audit_id: string }): Promise<WitnessReplayJSON>;
+  sign(body: { audit_id: string; auditor_id: string; model: string; verdict: "APPROVED" | "VETOED"; findings: string[] }): Promise<AttestationJSON>;
+  xray(body: { checks?: string[]; seed?: number; include_envelope?: boolean; max_tokens?: number; expected_revision?: number }): Promise<ModelXRayJSON>;
+}
+export interface RuntimePlatonicService {
+  exportAnchors(body: { name: string; anchor_prompts?: string[] }): Promise<AnchorExport>;
+  transfer(body: { name?: string; archive_base64?: string; n_nulls?: number; seed?: number; save?: boolean }): Promise<PlatonicTransferResponse>;
+  exportCircuit(body: { units: string[]; probe_prompts: (string | ContrastItem)[] }): Promise<CircuitSignature>;
+  transferCircuit(body: { signature: CircuitSignature; contrast_items: ContrastItem[]; n_null_circuits?: number;
+    depth_tolerance?: number; seed?: number }): Promise<CircuitTransferReport>;
+}
+
+export interface RuntimeCompilerService {
+  distill(body: { selector: string; texts: string[]; labels?: number[]; domain?: "auto" | "code" | "trace" | "prose";
+    layer_band?: "all" | "middle" | "late"; layers?: number[];
+    seed?: number; holdout_frac?: number; max_weights?: number; fidelity_threshold?: number }): Promise<CompileResponse>;
+  backfill(name: string, body: { leaf_node_id?: string; max_nodes?: number }): Promise<BackfillReport>;
+  divergence(body: { node_id: string; probe_name: string; mu?: number; sigma?: number;
+    conf_floor?: number; doubt_ceiling?: number; p_token?: (number | null)[] }): Promise<DivergenceReport>;
+}
+
 export interface RuntimeClient {
+  readonly compiler?: RuntimeCompilerService;
+  readonly platonic?: RuntimePlatonicService;
+  readonly verify?: RuntimeVerifyService;
+  readonly witness?: RuntimeWitnessService;
   readonly mode: RuntimeMode;
   readonly sessions: RuntimeSessionsService;
   readonly profiles: RuntimeProfilesService;
@@ -901,6 +958,8 @@ export interface RuntimeClient {
 }
 
 export interface RuntimeServiceMap {
+  witness: RuntimeWitnessService;
+  verify: RuntimeVerifyService;
   sessions: RuntimeSessionsService;
   profiles: RuntimeProfilesService;
   probes: RuntimeProbesService;
@@ -913,6 +972,8 @@ export interface RuntimeServiceMap {
 export type RuntimeServiceName = keyof RuntimeServiceMap;
 
 export const RUNTIME_SERVICE_METHODS = Object.freeze({
+  witness: Object.freeze({ seal: true, openAudit: true, verify: true, replay: true, sign: true, xray: true }),
+  verify: Object.freeze({ envelope: true, nullTest: true, counterbalanced: true }),
   sessions: Object.freeze({
     operationStatus: true,
     list: true,

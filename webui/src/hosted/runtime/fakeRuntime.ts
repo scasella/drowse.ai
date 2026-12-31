@@ -72,7 +72,15 @@ export interface FakeRuntimeOptions {
   unitRefusal?: string;
 }
 
+// The deterministic fixture has no model logits. Never attest its canned replies.
+async function needsResearchModel(): Promise<never> {
+  throw new Error("Open a WebGPU model to run research experiments");
+}
+
 export class DeterministicFakeRuntime implements RuntimeClient {
+  readonly verify = { envelope: needsResearchModel, nullTest: needsResearchModel, counterbalanced: needsResearchModel };
+  readonly witness = { seal: needsResearchModel, openAudit: needsResearchModel, verify: needsResearchModel,
+    replay: needsResearchModel, sign: needsResearchModel, xray: needsResearchModel };
   readonly mode = "fake" as const;
   readonly sessions: RuntimeSessionsService;
   readonly profiles: RuntimeProfilesService;

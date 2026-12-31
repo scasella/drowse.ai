@@ -1,4 +1,5 @@
 <script lang="ts">
+  import OfflineVerifier from "../../lib/witness/OfflineVerifier.svelte";
   // The models: the first page of a first visit, and where another model is fetched later. Whoever has none sees one that
   // suits the device, by itself on one screen; while it comes in they can write to it, and ask for a recorded reply to read
   // or for how the app is to look. All the models there are stand on a page of their own, where whoever has some begins.
@@ -147,7 +148,12 @@
     {#if alone}
       <div class="page" in:arrives out:stays>
         <Arrival bind:this={arrival} {door} {chat} {folded} live={!over} {guidance} onothers={all} onread={() => { over = true; }}>
-          {#snippet missing()}<div class="missing">{@render checks(false)}</div>{/snippet}
+          {#snippet missing()}
+            <div class="missing">
+              {@render checks(false)}
+              <Expander label="Verify a witness bundle"><OfflineVerifier /></Expander>
+            </div>
+          {/snippet}
         </Arrival>
       </div>
     {:else}
@@ -161,6 +167,7 @@
           <ModelRows {door} bind:seen={listing} under={2} onget={(id, pressed) => void get(id, pressed)} onopen={open} />
         </section>
         <section class="device" aria-label="This device">
+          <Expander label="Verify a witness bundle"><OfflineVerifier /></Expander>
           <Expander label={door.snapshot.storage?.availableBytes == null ? "This device" : `This device has ${formatBytes(door.snapshot.storage.availableBytes)} free`} openLabel="This device">
             <div class="facts">
               {#if door.snapshot.storage}

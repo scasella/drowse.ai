@@ -121,6 +121,7 @@ export interface BrowserLoomOptions<P extends LoomSteeringProgram = LoomSteering
   drowseVersion?: string;
   now?: () => number;
   createId?: (kind: "generation" | "node") => string;
+  witnessProgram?: (compiled: P) => string | undefined;
   compileSteering?: (
     expression: string,
     probeRequests?: readonly ProbeRequest[],
@@ -149,6 +150,10 @@ export class BrowserLoomRuntime<P extends LoomSteeringProgram = LoomSteeringProg
   private readonly instruments: BrowserInstrumentRuntime | undefined;
   private readonly runtimeCapabilities: RuntimeCapabilities | null;
   private readonly maxOutputTokens: number;
+  // Only live, unmodified generations are eligible for a witness. Keep the exact
+  // prompt and sampling plan off the persisted tree, without retaining GPU handles.
+  private readonly livePlans = new WeakMap<LoomNodeJSON, { plan: GenerationPlan; program?: string }>();
+  private readonly witnessProgram: BrowserLoomOptions<P>["witnessProgram"];
   private generating = false;
   private stopRequested = false;
   private generationController: AbortController | null = null;
@@ -170,6 +175,7 @@ export class BrowserLoomRuntime<P extends LoomSteeringProgram = LoomSteeringProg
     this.generation = options.generation;
     this.now = options.now ?? (() => Date.now() / 1_000);
     this.createId = options.createId ?? ((kind) => `${kind}-${randomUuid()}`);
+    this.witnessProgram = options.witnessProgram;
     this.compileSteering = options.compileSteering;
     this.steeringDelta = options.steeringDelta;
     this.steeringManifolds = options.steeringManifolds;
@@ -290,6 +296,26 @@ export class BrowserLoomRuntime<P extends LoomSteeringProgram = LoomSteeringProg
     if (userInitiated && this.generating) this.stopRequested = true;
     this.generationController?.abort();
     return this.generation.stop();
+  }
+
+  get revision() { return this.tree.rev; }
+  get systemPrompt() { return this.session.config.system_prompt; }
+  get busy() { return this.generating; }
+
+  witnessPath() {
+    if (this.generating) throw engineBusy();
+    const path = [];
+    for (const node of pathNodes(this.tree, this.tree.active_node_id)) {
+      if (node.edit_count) throw new Error("Cannot seal edited turns");
+      if (!node.recipe) continue;
+      const live = this.livePlans.get(node);
+      if (!live || !node.raw_token_ids?.length || !node.finish_reason || node.finish_reason === "cancelled") {
+        throw new Error("Seal a completed live generation without a forced prefix");
+      }
+      path.push({ node: clone(node), plan: structuredClone(live.plan), program: live.program });
+    }
+    if (!path.length) throw new Error("No completed generation on the active path");
+    return path;
   }
 
   snapshot(): { session: SessionInfo; tree: LoomTreeJSON } {
@@ -647,6 +673,13 @@ export class BrowserLoomRuntime<P extends LoomSteeringProgram = LoomSteeringProg
             if (token.rawIndex < replayLength) await emitReplayProgress(token.rawIndex + 1);
           },
         };
+        if (this.witnessProgram && !plan.replay && !stateless) {
+          const { input, sampling, thinking, generationSeat, generationRoleName, steeringExpression, position_spans } = plan;
+          this.livePlans.set(node, {
+            plan: structuredClone({ input, sampling, thinking, generationSeat, generationRoleName, steeringExpression, position_spans }),
+            program: hookProgram ? this.witnessProgram(hookProgram) : undefined,
+          });
+        }
         result = await this.generation.streamGeneration(plan, async (token) => {
           // The row keeps the generated projection; the token frame the whole envelope.
           const row: LoomTokenRowJSON = {
@@ -1950,6 +1983,8 @@ export class BrowserLoomRuntime<P extends LoomSteeringProgram = LoomSteeringProg
       notes: current.notes,
     };
     this.tree.nodes[index] = finalized;
+    const plan = this.livePlans.get(node);
+    if (plan) this.livePlans.set(finalized, plan);
     this.bumpRevision();
     return clone(finalized);
   }

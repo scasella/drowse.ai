@@ -6,7 +6,18 @@ export async function runServiceActionCases({ server, tools, validateInput, JobR
   const template = { ...address, slot: "SLOT", values: ["Mon", "Tue"], contexts: [{ turns: [{ role: "user", content: "Day?" }], assistant: "It is SLOT" }], description: "Days", tags: ["calendar"] };
   const { addTransferredFile, getTransferredFile } = await server.ssrLoadModule("/src/lib/webmcp/files.ts");
   const transfer = await addTransferredFile(new Blob(["archive bytes"]), "example.drowse");
+  const scan = { selector: "warm", prompts: ["Hello"] };
+  const arena = { ...scan, positive: "yes", negative: "no", alpha: 0.25 };
+  const ticket = { audit_id: "ticket" };
   const cases = {
+    drowse_run_envelope: [scan, "verify.envelope", [{ ...scan, capture: true }], "browser"],
+    drowse_run_null_test: [arena, "verify.nullTest", [{ ...arena, capture: true }], "browser"],
+    drowse_run_xray: [{ seed: 3 }, "witness.xray", undefined, "browser"],
+    drowse_witness_seal: [{ result_id: "run" }, "witness.seal", undefined, "browser"],
+    drowse_witness_open_audit: [{ workspace_revision: 1 }, "witness.openAudit", undefined, "browser"],
+    drowse_witness_verify: [ticket, "witness.verify", undefined, "browser"],
+    drowse_witness_replay: [ticket, "witness.replay", undefined, "browser"],
+    drowse_witness_sign: [{ ...ticket, auditor_id: "local", model: "fixture", verdict: "APPROVED", findings: [] }, "witness.sign", undefined, "browser"],
     drowse_list_sessions: [{}, "sessions.list", []],
     drowse_list_profiles: [{}, "profiles.list", []],
     drowse_get_profile: [{ name: "example" }, "profiles.get", ["example"]],

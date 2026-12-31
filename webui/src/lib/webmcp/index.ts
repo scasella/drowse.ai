@@ -43,7 +43,7 @@ let chosenGroup: string | null = null;
 const selectedGroup = (): string => chosenGroup ?? (workspace ? workspace.session()?.is_base_model ? "raw" : "chat" : shell ? "models" : "chat");
 /** Long enough for most answers, short enough that no client gives up on the call. */
 const WAIT = { type: "integer", minimum: 0, maximum: 50 };
-const toolGroups = ["chat", "raw", "steering", "saved", "appearance", "models", "artifacts", "templates", "profiles", "conversation", "analysis", "neurons", "instruments", "files", "interface", "authoring"];
+const toolGroups = ["chat", "raw", "steering", "saved", "appearance", "models", "artifacts", "templates", "profiles", "conversation", "analysis", "neurons", "instruments", "files", "interface", "authoring", "witness"];
 const alwaysVisible = new Set(["drowse_navigate", "drowse_read_workspace"]);
 
 function groupTools(tools: AppTool[]): AppTool[] {
@@ -229,7 +229,7 @@ export function mountWorkspaceWebMcp(): () => void {
     if (disposed || epoch !== workspaceEpoch || !adapter) return;
     workspace = { read: ui.readWorkspaceState, revision: ui.workspaceRevision, idle: ui.assertWorkspaceIdle, session: () => session.sessionState.info, root: () => loom.loomTree.root_id,
       reconcile: async (id, context) => await services.reconcileServiceJob(id, context) ?? generation.reconcileGenerationJob(id, context),
-      tools: groupTools([...ui.createWorkspaceTools(), ...services.createServiceTools(), ...generation.createGenerationTools()]) };
+      tools: groupTools([...ui.createWorkspaceTools(), ...services.createServiceTools(ui.workspaceRevision), ...generation.createGenerationTools()]) };
     register();
   }).catch(error => adapter?.errors.set("workspace", error instanceof Error ? error.message : "Workspace tools could not load"));
   return () => {

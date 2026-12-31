@@ -23,6 +23,8 @@
   import { cachedTokenReadout } from "../lib/runtime/tokenReadoutCache";
   import { readingLayers } from "../lib/tokenRows";
   import { userFacingError } from "../lib/runtime/userFacingError";
+  import NullTest from "./NullTest.svelte";
+  import { runtimeClient } from "../lib/runtime/client";
   import Bar from "../lib/charts/Bar.svelte";
   import Trace from "../lib/charts/Trace.svelte";
   import TraceDetail from "../lib/charts/TraceDetail.svelte";
@@ -234,6 +236,9 @@
         <button type="button" class="dw-quiet" disabled={removing} onclick={() => void remove()}>{geometric ? "Detach" : "Unpin"}</button>
       </div>
     </div>
+    {#if geo && runtimeClient.verify}
+      {#key probeName}<NullTest probe={geo} selector={entry?.request.selector || geo.manifold} />{/key}
+    {/if}
 
     <section class="dw-sec">
       <div class="dw-sec-head"><span class="head">By token</span></div>

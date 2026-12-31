@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ModelWitness from "./ModelWitness.svelte";
   import { withBase } from "../hosted/basePath";
   import { Expander, IconButton, MorphText } from "@stdlogits/logprob";
   import Loading from "../lib/ui/Loading.svelte";
@@ -466,6 +467,8 @@
       {/if}
     </section>
     </div></div>
+
+    {#key snapshot.modelVariantId}<ModelWitness ready={snapshot.lifecycle === "ready" && !busy} />{/key}
 
     <Expander bind:open={filesOpen} label="Storage and downloads">
       <div class="disclosure-stack">

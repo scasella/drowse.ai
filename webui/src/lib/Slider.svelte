@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { stabilityTrack, type StabilityZones } from "./stability";
   import { onMount } from "svelte";
   import { hideTip, showTip } from "@stdlogits/logprob";
   import { THUMB, fractionOf, sliderDrag } from "./sliderDrag";
@@ -13,6 +14,7 @@
   interface Props {
     /** Current value — bindable. */
     value: number;
+    zones?: StabilityZones;
     min?: number;
     max?: number;
     step?: number;
@@ -26,6 +28,7 @@
 
   let {
     value = $bindable(),
+    zones,
     min = 0,
     max = 1,
     step = 0.01,
@@ -99,6 +102,7 @@
   onfocus={() => active = true}
   onblur={() => active = false}
   class="sk-slider"
+  style:--stability={stabilityTrack(zones, min, max, THUMB)}
   type="range"
   {min}
   {max}
@@ -138,13 +142,13 @@
     height: 4px;
     border: 0;
     border-radius: 2px;
-    background: var(--way);
+    background: var(--stability, var(--way));
   }
   .sk-slider::-moz-range-track {
     height: 4px;
     border: 0;
     border-radius: 2px;
-    background: var(--way);
+    background: var(--stability, var(--way));
   }
   .sk-slider::-webkit-slider-thumb {
     -webkit-appearance: none;

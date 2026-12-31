@@ -23,6 +23,7 @@
 // The live R-lens and SAE readouts run on the loaded model's resident lens matrices and SAE
 // encoder (`residentReadouts.ts`), freed with the model.
 
+import { BrowserWitness } from "./browserWitness";
 import type { RuntimeProgressEvent, RuntimeServiceRequest } from "../../../lib/runtime/contracts";
 import type { WSGenerateRequest, WSServerMessage, WSSubmitRequest } from "../../../lib/types";
 import type { SteeringManifoldEntry } from "../steeringExpression";
@@ -75,13 +76,14 @@ export type MelatoninBackendRuntime = Pick<
   | "renderPrompt" | "stopStrings" | "decode" | "tokenize" | "resetSession" | "forward" | "prepareSteering"
   | "capabilities" | "thinkingProfile" | "unitGates" | "prepareCaptureRows" | "capturePreparedRow" | "free"
   | "unembeddingRows"
-> & Partial<Pick<MelatoninRuntime, "context" | "model" | "modelConfig" | "contentSkipIds">>;
+> & Partial<Pick<MelatoninRuntime, "context" | "model" | "settings" | "releasePrepared" | "modelConfig" | "contentSkipIds">>;
 
 /** A fitting request's context on melatonin. */
 export type MelatoninAuthoringContext = BrowserManifoldFittingContext<CompiledMelatoninSteering>;
 
 export interface MelatoninBackendOptions {
   drowseVersion: string;
+  template?(key: string, progress: (event: RuntimeProgressEvent) => void): Promise<import("../../../lib/types").TemplateDetail>;
   /** The session's core pack compiler, its installed manifolds included. */
   compilerFor(request: BrowserModelLoadRequest): Promise<BrowserFeasibilityCorePackCompiler>;
   /** The session's instruments over `compiler` (profiles, probes, manifolds, instrument packs);
@@ -111,6 +113,8 @@ export class MelatoninBackend implements BrowserModelBackend {
   private compiler: BrowserFeasibilityCorePackCompiler | null = null;
   private loadRequest: BrowserModelLoadRequest | null = null;
   private stopRequested = false;
+  private witness: BrowserWitness | null = null;
+  private researching = false;
   private releaseDevice: (() => void) | null = null;
   private resolver: BrowserJlensRuntimeResolver | null = null;
   private instruments: BrowserInstrumentRuntime | null = null;
@@ -197,6 +201,7 @@ export class MelatoninBackend implements BrowserModelBackend {
         createId: this.options.createId,
         maxOutputTokens: outputTokenLimitForRuntime(request.runtimeClass, request.contextTokens),
         // Through `this.compiler`: a manifold refresh replaces the session's compiler.
+        witnessProgram: compiled => compiled.program?.toJson?.(),
         compileSteering: async (expression, probeRequests) =>
           this.bind(runtime, await this.compile(expression, probeRequests)),
         steeringDelta: (parent, child) => this.requireCompiler().steeringDelta(parent, child),
@@ -251,6 +256,42 @@ export class MelatoninBackend implements BrowserModelBackend {
     signal: AbortSignal,
   ): Promise<unknown> {
     throwIfAborted(signal);
+    if (this.researching) throw backendError("BUSY", "Wait for the research run to finish");
+    if (request.service === "verify" || request.service === "witness") {
+      const runtime = this.runtime, loom = this.requireLoom(), load = this.requireLoadRequest();
+      if (!runtime || loom.busy) throw backendError("BUSY", "Wait for model generation to finish");
+      const compiler = this.requireCompiler();
+      this.witness ??= new BrowserWitness();
+      this.researching = true;
+      let step = "Starting", last = -Infinity;
+      const emit = () => {
+        last = performance.now();
+        onProgress({ event: "research", data: { step } });
+      };
+      const timer = setInterval(emit, 15_000);
+      try {
+        const result = await this.witness.request({
+          runtime, compiler, modelId: load.model.id, signal, generation: this.generationPort(runtime),
+          system: loom.systemPrompt,
+          compile: async expression => this.bind(runtime, await this.compile(expression)),
+          template: async key => {
+            if (!this.options.template) throw new Error("Template library unavailable");
+            return this.options.template(key, onProgress);
+          },
+          progress: label => {
+            signal.throwIfAborted();
+            step = label;
+            if (performance.now() - last > 500) emit();
+          },
+        }, loom, { model_source_fingerprint: load.variant.modelIdentitySha256,
+          loaded_model_fingerprint: load.variant.runtimeIdentitySha256, drowse_version: this.options.drowseVersion }, request);
+        throwIfAborted(signal);
+        return result;
+      } finally {
+        clearInterval(timer);
+        this.researching = false;
+      }
+    }
     let result: unknown;
     if (runtimeServiceRoute(request) === "fitting") {
       if (this.options.authoringRequest === undefined) {
@@ -275,6 +316,7 @@ export class MelatoninBackend implements BrowserModelBackend {
     emit: (message: WSServerMessage) => void | Promise<void>,
     onAdmitted: () => void = () => undefined,
   ): Promise<BrowserGenerationPerformance | void> {
+    if (this.researching) throw backendError("BUSY", "Wait for the research run to finish");
     const generation = this.requireLoom().generate(request, emit);
     onAdmitted();
     await generation;
@@ -467,6 +509,7 @@ export class MelatoninBackend implements BrowserModelBackend {
     this.runtime = null;
     this.compiler = null;
     this.loom = null;
+    this.witness = null;
     this.loadRequest = null;
     this.options.onUnload?.();
   }

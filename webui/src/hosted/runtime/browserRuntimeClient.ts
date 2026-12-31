@@ -331,6 +331,8 @@ export class BrowserRuntimeClient implements RuntimeClient {
   readonly manifolds: RuntimeManifoldsService;
   readonly templates: RuntimeTemplatesService;
   readonly tree: RuntimeTreeService;
+  readonly verify: NonNullable<RuntimeClient["verify"]>;
+  readonly witness: NonNullable<RuntimeClient["witness"]>;
   readonly instruments: RuntimeInstrumentsService;
   readonly events: RuntimeEventChannel;
   private readonly transport: WorkerRpcTransport;
@@ -348,6 +350,8 @@ export class BrowserRuntimeClient implements RuntimeClient {
     this.manifolds = serviceProxy(transport, "manifolds");
     this.templates = serviceProxy(transport, "templates");
     this.tree = serviceProxy(transport, "tree");
+    this.verify = serviceProxy(transport, "verify");
+    this.witness = serviceProxy(transport, "witness");
     this.instruments = serviceProxy(transport, "instruments");
     this.events = eventChannel;
   }
@@ -565,6 +569,7 @@ function serviceProxy<T extends object>(
           "request",
           { service, method: property, args } satisfies RuntimeServiceRequest,
           {
+            ...(service === "verify" || service === "witness" ? { timeoutMs: 15 * 60_000 } : {}),
             ...(callbacks.length ? { onProgress: callbacks[0] } : {}),
           },
         );

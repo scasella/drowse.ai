@@ -18,6 +18,8 @@ export interface RuntimeServiceOperationPolicy {
 }
 
 export const RUNTIME_SERVICE_ROUTES = Object.freeze({
+  verify: Object.freeze({ envelope: "model", nullTest: "model", counterbalanced: "model" }),
+  witness: Object.freeze({ xray: "model", seal: "model", openAudit: "model", verify: "model", replay: "model", sign: "model" }),
   sessions: Object.freeze({
     operationStatus: "model",
     list: "model",

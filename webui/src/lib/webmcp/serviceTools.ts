@@ -1,3 +1,4 @@
+import { createWitnessTools } from "./witnessTools";
 import type { RuntimeCapabilityOperation, RuntimeClient, RuntimeProgressEvent } from "../runtime/contracts";
 import type {
   CreateDiscoverManifoldRequest, CreateManifoldFromTemplateRequest, CreateManifoldRequest,
@@ -218,8 +219,9 @@ function tool(options: ToolOptions): AppTool {
   };
 }
 
-export function createServiceTools(): AppTool[] {
+export function createServiceTools(revision?: () => string): AppTool[] {
   return [
+    ...createWitnessTools(revision),
     tool({ name: "drowse_list_sessions", group: "models", services: ["sessions.list"], surfaces: ["session_admin"], readOnly: true,
       description: "List the server's session inventory with model and device details. This dashboard targets the default session; this action does not switch sessions or return credentials.",
       inputSchema: objectSchema(pagination), execute: async (input, context) => page((await runtime(context).sessions.list()).sessions.map((item) => ({ id: item.id, model_id: item.model_id, device: item.device, dtype: item.dtype, created: item.created, profiles: item.profiles.length, probes: item.probes.length, history_length: item.history_length })), input) }),

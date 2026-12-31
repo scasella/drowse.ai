@@ -89,7 +89,7 @@ export function workspaceRevision(): string {
 export function readWorkspaceState() {
   requireReady();
   return copy({
-    revision: workspaceRevision(), model_id: sessionState.info!.model_id,
+    revision: workspaceRevision(), workspace_revision: loomTree.rev, model_id: sessionState.info!.model_id,
     is_base_model: sessionState.info!.is_base_model,
     navigation: getWorkspaceController()?.read() ?? null,
     drawer: drawerState.open, selection: selection.current.kind,

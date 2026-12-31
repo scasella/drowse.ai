@@ -1,3 +1,4 @@
+import type { TemplateDetail, TemplateListResponse } from "../../lib/types";
 import {
   rejectingBlockSitesBackend,
   type BrowserModelLoadRequest,
@@ -197,6 +198,16 @@ export function createMelatoninBrowserModelBackend(
       activeLoadRequest = null;
       activeCompiler = null;
       activeInstruments = null;
+    },
+    async template(key, onProgress) {
+      const args = key.split("/");
+      if (args.length === 1) {
+        const { templates } = await artifacts.request({ service: "templates", method: "list", args: [] }, onProgress) as TemplateListResponse;
+        const matches = templates.filter(t => t.name === key);
+        if (matches.length !== 1) throw new Error("Choose a unique template by namespace/name");
+        args.unshift(matches[0].namespace);
+      }
+      return await artifacts.request({ service: "templates", method: "get", args }, onProgress) as TemplateDetail;
     },
     authoringRequest(context) {
       fitting ??= new BrowserManifoldFitting(artifacts, producer, {

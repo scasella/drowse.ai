@@ -38,7 +38,11 @@
   import UnitMark from "../../lib/ui/UnitMark.svelte";
   import { UnitLabels } from "../../drawers/token/labels.svelte";
   import { isPoled, unitKindOf } from "../../lib/unitTerms";
-  import { formatTerm } from "../../lib/expression";
+  import { runtimeClient } from "../../lib/runtime/client";
+  import { describeError } from "../../lib/runtime/errors";
+  import { positiveZones, stabilityTrack } from "../../lib/stability";
+  import type { StabilityEnvelopeJSON } from "../../lib/types";
+  import { formatTerm, positionSelector } from "../../lib/expression";
   import { layerClause, layerRunsText, layerTint, peakLayer } from "../../lib/steering/layers";
   import { isMade } from "../../lib/units";
   import { placeOf } from "../../lib/steering/termLayers.svelte";
@@ -113,6 +117,31 @@
   const dial = $derived(strengthDial(name, entry, steerRack.subspaceAlong));
   const says = $derived(strengthSays(name, entry, dial.value, entry.mode === "manifold" || entry.mode === "projection" ? info : null));
   const label = $derived(dial.shared ? "Shared strength" : removal ? "How much" : "Strength");
+
+  const selector = $derived((entry.mode === "subspace" && !entry.ablate || entry.mode === "manifold" && !entry.onto)
+    && entry.trigger === "BOTH" && !entry.gate ? positionSelector(name, entry) : null);
+  let scan = $state<StabilityEnvelopeJSON | null>(null);
+  let scanning = $state(false);
+  let scanError = $state<{ selector: string; message: string } | null>(null);
+  const current = $derived(scan?.selector === selector ? scan : null);
+  const zones = $derived(current ? positiveZones(current) : undefined);
+  async function scanStrength() {
+    if (!selector || scanning || !runtimeClient.verify) return;
+    const target = selector;
+    scanning = true;
+    scanError = null;
+    scan = null;
+    try {
+      scan = await runtimeClient.verify.envelope({
+        selector: target, prompts: ["Describe a quiet morning.", "How does a bicycle work?"],
+        alphas: "0:1:0.1", max_tokens: 32,
+      });
+    } catch (error) {
+      scanError = { selector: target, message: describeError(error) };
+    } finally {
+      scanning = false;
+    }
+  }
 
   function setStrength(raw: number): void {
     if (!Number.isFinite(raw)) return;
@@ -350,13 +379,27 @@
         <output class="readout" for="{uid}-alpha" aria-hidden="true" use:scrubbable>{coefficientText(dial.value, { fixed: true })}</output>
         <div class="range">
           <input id="{uid}-alpha" type="range" min={dial.min} max={dial.max} step={dial.step} value={dial.value}
-            style:--fill={fill} aria-valuetext="{coefficientText(dial.value)}, {says}"
+            style:--fill={stabilityTrack(zones, dial.min, dial.max, 16) ?? fill} aria-valuetext="{coefficientText(dial.value)}, {says}"
             oninput={(event) => setStrength(Number(event.currentTarget.value))} />
           <div class="ticks meta" aria-hidden="true">
             <span>{coefficientText(dial.min)}</span><span>{dial.min < 0 ? "0" : ""}</span><span>{coefficientText(dial.max)}</span>
           </div>
         </div>
       </div>
+      {#if selector && runtimeClient.verify}
+        <div class="dw-row">
+          <button type="button" class="dw-text" disabled={scanning} onclick={scanStrength}
+            data-tip="Test this term alone on two prompts, 32 tokens each, from 0 to 1.">{scanning ? "Scanning…" : "Scan safe α"}</button>
+          <span class="meta" role="status">
+            {#if current}
+              Safe through {current.safe_max_alpha ?? "none"}
+              {#if current.caution_max_alpha !== null} · caution through {current.caution_max_alpha}{/if}
+              {#if current.collapse_alpha !== null} · collapse at {current.collapse_alpha}{/if}
+            {:else if scanError?.selector === selector}{scanError.message}
+            {:else}This term alone · 0 to 1{/if}
+          </span>
+        </div>
+      {/if}
     </div>
     <div class="col">
       <span class="head" id="{uid}-when">When</span>

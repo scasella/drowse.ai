@@ -169,7 +169,8 @@ assert.ok(precacheUrls.includes("app") && !precacheUrls.includes("app-shell.html
 const precacheBytes = (await Promise.all(precacheUrls.map(url => stat(resolve(root, precacheFile(url)))))).reduce((sum, file) => sum + file.size, 0);
 // drowse-core's wasm (about 900 KB with the grammar and fit surface) loads on demand with the app
 // and its workers, and offline setup caches it with them, so the precache stays the landing's.
-assert.ok(precacheBytes < 2.2 * 1024 * 1024, `service worker precache grew to ${precacheBytes} bytes`);
+// Includes the lazy research drawers and the model-free witness reader for offline use.
+assert.ok(precacheBytes < 2.225 * 1024 * 1024, `service worker precache grew to ${precacheBytes} bytes`);
 assert.doesNotMatch(serviceWorker, /url:"assets\/[^"]+",revision:"/, "content-hashed assets must not carry a revision");
 for (const cache of ["drowse-hosted-on-demand-assets-v1", "drowse-hosted-sae-descriptions-v1"]) {
   assert.match(serviceWorker, new RegExp(`cacheName:"${cache}",(?:matchOptions:\\{[^}]*\\},)?plugins:\\[new [A-Za-z_$][\\w$]*\\.ExpirationPlugin\\(`), `${cache} must be bounded`);
