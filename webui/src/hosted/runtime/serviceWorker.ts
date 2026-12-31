@@ -10,17 +10,28 @@ export async function enableIsolation() {
   const workers = navigator.serviceWorker;
   if (sessionStorage.getItem(key)) return;
   const script = withBase("/sw.js");
-  await workers.register(script, { scope: BASE_URL });
+  const registration = await workers.register(script, { scope: BASE_URL });
+  // Leave a pending update to the app's update prompt.
+  if (!workers.controller && registration.waiting) return;
   const controlled = () => workers.controller?.scriptURL === new URL(script, location.href).href;
   if (!controlled()) {
+    const worker = registration.installing ?? registration.active;
     await new Promise<void>(resolve => {
+      const listeners = new AbortController();
+      const { signal } = listeners;
       const finish = () => {
         clearTimeout(timer);
-        workers.removeEventListener("controllerchange", finish);
+        listeners.abort();
         resolve();
       };
-      const timer = setTimeout(finish, 5000);
-      workers.addEventListener("controllerchange", finish);
+      // A cold Workbox precache on Pages can take well over five seconds.
+      const timer = setTimeout(finish, 30_000);
+      const check = () => {
+        if (controlled() || worker?.state === "redundant") finish();
+      };
+      workers.addEventListener("controllerchange", check, { signal });
+      worker?.addEventListener("statechange", check, { signal });
+      check();
     });
   }
   if (controlled() && !window.crossOriginIsolated) {

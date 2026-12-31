@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { getEventListeners } from "node:events";
 import { readFile } from "node:fs/promises";
+import { mock } from "node:test";
 import { createServer } from "vite";
 import { basePath, basePrefix, normalizeBasePath, sourceRepositoryUrl, withBase } from "./base-path.mjs";
 import { shellAssets } from "./site-publication.mjs";
@@ -51,8 +53,56 @@ for (const [flag, severity] of [[undefined, "hard"], ["1", "advisory"]]) {
     const { issues } = await new BrowserCapabilityChecker().check();
     assert.equal(issues.find(issue => issue.code === "CROSS_ORIGIN_ISOLATION_REQUIRED")?.severity, severity);
     assert.equal(issues.find(issue => issue.code === "INSECURE_CONTEXT")?.severity, "hard");
+    if (flag) await checkIsolation(await server.ssrLoadModule("/src/hosted/runtime/serviceWorker.ts"));
   } finally {
     await server.close();
   }
 }
 console.log("Pages paths, shell assets and isolation policy passed");
+
+async function checkIsolation({ enableIsolation }) {
+  const worker = Object.assign(new EventTarget(), { state: "installing" });
+  const registration = { installing: worker, waiting: null };
+  const workers = Object.assign(new EventTarget(), { controller: null, register: async () => registration });
+  let reloads = 0;
+  const location = { href: "https://scasella.github.io/drowse.ai/app", reload: () => reloads++ };
+  const globals = {
+    location, window: { location, isSecureContext: true }, navigator: { serviceWorker: workers },
+    sessionStorage: { getItem: () => null, setItem() {} },
+  };
+  const original = Object.getOwnPropertyDescriptors(globalThis);
+  const listening = () => getEventListeners(workers, "controllerchange").length;
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { value, configurable: true });
+    const cold = enableIsolation();
+    await Promise.resolve(); // register() resolves before the precache finishes.
+    mock.timers.tick(29_999);
+    assert.equal(listening(), 1, "allow at least 30 seconds for a cold install");
+    workers.controller = { scriptURL: "https://scasella.github.io/drowse.ai/sw.js" };
+    workers.dispatchEvent(new Event("controllerchange"));
+    await cold;
+    assert.equal(reloads, 1);
+    assert.equal(getEventListeners(worker, "statechange").length, 0);
+
+    workers.controller = null;
+    const failed = enableIsolation();
+    await Promise.resolve();
+    worker.state = "redundant";
+    worker.dispatchEvent(new Event("statechange"));
+    assert.equal(listening(), 0, "a failed install stops waiting immediately");
+    await failed;
+
+    registration.installing = null;
+    registration.waiting = new EventTarget();
+    await enableIsolation();
+    assert.equal(listening(), 0);
+    assert.equal(reloads, 1, "never reload without control");
+  } finally {
+    mock.timers.reset();
+    for (const key of Object.keys(globals)) {
+      if (original[key]) Object.defineProperty(globalThis, key, original[key]);
+      else delete globalThis[key];
+    }
+  }
+}
