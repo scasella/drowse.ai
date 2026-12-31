@@ -3,6 +3,7 @@
 
 declare const __DROWSE_HOSTED_RELEASE__: boolean;
 declare const __DROWSE_SOURCE_REVISION__: string;
+declare const __DROWSE_SOURCE_REPO__: string;
 declare const __DROWSE_SOURCE_URL__: string;
 declare const __DROWSE_VERSION__: string;
 declare const __DROWSE_ARTIFACT_SOURCE_REVISION__: string;

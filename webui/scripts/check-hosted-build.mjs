@@ -1,6 +1,6 @@
+import { basePath, basePrefix, sourceRepositoryUrl, withBase } from "./base-path.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import { siteDescription, siteAccent, themeColors, socialTitle, socialDescription, socialImagePath, socialImageType, socialImageAlt } from "./site-metadata.mjs";
@@ -11,6 +11,8 @@ import { drowseVersion } from "./repository.mjs";
 import { hostedConnectOrigins } from "./hugging-face-origins.mjs";
 
 const root = resolve("dist-hosted");
+const base = basePath();
+const site = (process.env.DROWSE_PUBLIC_ORIGIN || "https://drowse.ai").replace(/\/$/, "") + basePrefix();
 const release = process.argv.includes("--release");
 const manifest = JSON.parse(await readFile(resolve(root, "manifest.webmanifest"), "utf8"));
 const index = await readFile(resolve(root, "index.html"), "utf8");
@@ -23,6 +25,16 @@ const redirectRules = redirects.trim().split("\n").map(line => line.split(/\s+/)
 assert.deepEqual(redirectRules.slice(0, 2), [["/app", "/app-shell", "200"], ["/app/", "/app-shell", "200"]]);
 assert.ok(!redirectRules.some(([from]) => from.includes("*")), "unknown /app/* paths must reach the real 404 page");
 const appShell = await readFile(resolve(root, "app-shell.html"), "utf8");
+assert.equal(await readFile(resolve(root, "app.html"), "utf8"), appShell);
+assert.equal((await stat(resolve(root, ".nojekyll"))).size, 0);
+assert.equal(await readFile(resolve(root, "coi-sw-hook.js"), "utf8"), await readFile("public-hosted/coi-sw-hook.js", "utf8"));
+for (const file of (await readdir(root)).filter(name => name.endsWith(".html"))) {
+  const html = await readFile(resolve(root, file), "utf8");
+  for (const [, url] of html.matchAll(/(?:href|src)="(\/[^"]*)"/g)) {
+    assert.ok(url.startsWith(base), `${file} links outside ${base}: ${url}`);
+    assert.ok(base === "/" || !url.slice(base.length - 1).startsWith(base), `${file} repeats its base: ${url}`);
+  }
+}
 assert.match(appShell, /name="robots" content="noindex, follow"/);
 assert.match(appShell, /<title>Drowse workbench<\/title>/);
 // Every public page is a real prerendered document with its own metadata and a hydration key.
@@ -35,14 +47,17 @@ for (const page of [...htmlGuidePaths.map(path => guideByPath.get(path)), ...sit
   assert.match(html, /data-prerendered="[^"]+"/, `${page.path} must be prerendered`);
   assert.match(html, /<h1\b/, `${page.path} needs a heading`);
   assert.doesNotMatch(html, /name="robots"|__DROWSE_/, `${page.path} must be indexable and fully resolved`);
-  if (/rel="canonical"/.test(index)) assert.match(html, new RegExp(`rel="canonical" href="https://[^"]+${page.path}"`), `${page.path} canonical`);
+  if (/rel="canonical"/.test(index)) assert.ok(html.includes(`rel="canonical" href="${site}${page.path}"`), `${page.path} canonical`);
 }
 const serviceWorker = await readFile(resolve(root, "sw.js"), "utf8");
+assert.ok(serviceWorker.includes('importScripts("./coi-sw-hook.js")'));
+assert.ok(serviceWorker.includes(`createHandlerBoundToURL("${withBase("/app")}")`));
+assert.ok(serviceWorker.includes(`fallbackURL:"${withBase("/app")}"`));
 assert.match(serviceWorker, /\.clientsClaim\(\)/u, "first-visit model code must be controlled and cached without a reload");
 const offlineRuntimeManifest = JSON.parse(await readFile(resolve(root, "runtime-assets.json"), "utf8"));
 const offlineRuntimeFiles = (await readdir(resolve(root, "assets"))).filter(name =>
   /^(?:(?:App|browser\.worker|fitting\.worker|registry|worker-inbox|runtime-shared|drowse-melatonin|melatoninBackend)-[^/]+\.(?:css|js)|(?:drowse_core_wasm_bg|melatonin_wasm_bg)-[^/]+\.wasm)$/u.test(name)
-).map(name => `/assets/${name}`).sort();
+).map(name => withBase(`/assets/${name}`)).sort();
 assert.deepEqual(offlineRuntimeManifest.assets, offlineRuntimeFiles, "offline model setup must include its exact app-code closure");
 const headers = await readFile(resolve(root, "_headers"), "utf8");
 const robots = await readFile(resolve(root, "robots.txt"), "utf8");
@@ -64,12 +79,16 @@ const pageDescription = siteDescription;
 const manifestDescription = siteDescription;
 const sourceRevision = metadata("drowse-source-revision");
 const sourceUrl = metadata("drowse-source-url");
-const entryScript = /<script[^>]+src="\/assets\/([^"]+\.js)"/.exec(index)?.[1];
+// Check the literal prefixes above before comparing the root-relative asset names.
+const localIndex = index.replaceAll(`="${base}`, '="/');
+const entryScript = /<script[^>]+src="\/assets\/([^"]+\.js)"/.exec(localIndex)?.[1];
 assert.ok(entryScript, "hosted index is missing its entry script");
 
-assert.equal(manifest.id, "/app");
-assert.equal(manifest.start_url, "/app");
-assert.equal(manifest.scope, "/");
+assert.equal(manifest.id, withBase("/app"));
+assert.equal(manifest.start_url, withBase("/app"));
+assert.equal(manifest.scope, base);
+assert.deepEqual(manifest.shortcuts.map(shortcut => shortcut.url), [withBase("/app"), withBase("/app?choose=1")]);
+if (process.env.DROWSE_PUBLIC_ORIGIN) assert.ok(index.includes(`rel="canonical" href="${site}/"`));
 assert.equal(manifest.display, "standalone");
 assert.equal(manifest.theme_color, siteAccent);
 assert.ok(index.includes(`<meta name="theme-color" content="${themeColors.dark}" />`));
@@ -77,11 +96,11 @@ assert.ok(index.includes('<html lang="en" data-theme="dark">'), "a page opens da
 assert.equal(metadata("og:image:type"), socialImageType);
 const { source: themeSource, cspSource } = await themeInitScript();
 assert.ok(index.includes(`<script data-logprob-theme-key="drowse.theme" data-logprob-theme-home="dark">${themeSource}</script>`), "the pre-paint theme script must be inlined with its key");
-assert.doesNotMatch(index, /<script src="\/theme-init\.js"/);
+assert.doesNotMatch(localIndex, /<script src="\/theme-init\.js"/);
 assert.doesNotMatch(index, /icons\/tab-/, "no tab-identity icons");
-for (const icon of ['href="/favicon.ico"', 'href="/favicon.svg"', 'href="/icons/apple-touch-icon.png"']) assert.ok(index.includes(icon), `index links ${icon}`);
-assert.match(index, /<link rel="preload" href="\/assets\/WixMadeforText-normal-latin-[^"]+\.woff2" as="font" type="font\/woff2" crossorigin \/>/);
-assert.match(index, /<link rel="preload" href="\/assets\/WixMadeforDisplay-latin-[^"]+\.woff2" as="font" type="font\/woff2" crossorigin \/>/);
+for (const icon of ['href="/favicon.ico"', 'href="/favicon.svg"', 'href="/icons/apple-touch-icon.png"']) assert.ok(localIndex.includes(icon), `index links ${icon}`);
+assert.match(localIndex, /<link rel="preload" href="\/assets\/WixMadeforText-normal-latin-[^"]+\.woff2" as="font" type="font\/woff2" crossorigin \/>/);
+assert.match(localIndex, /<link rel="preload" href="\/assets\/WixMadeforDisplay-latin-[^"]+\.woff2" as="font" type="font\/woff2" crossorigin \/>/);
 assert.equal(metadata("description"), siteDescription);
 for (const from of ["og", "twitter"]) {
   assert.equal(metadata(`${from}:title`), socialTitle);
@@ -98,9 +117,9 @@ assert.equal(
 assert.deepEqual(
   manifest.icons.map(({ src, sizes, purpose }) => ({ src, sizes, purpose: purpose ?? "any" })),
   [
-    { src: "/icons/drowse-192.png", sizes: "192x192", purpose: "any" },
-    { src: "/icons/drowse-512.png", sizes: "512x512", purpose: "any" },
-    { src: "/icons/drowse-maskable-512.png", sizes: "512x512", purpose: "maskable" },
+    { src: withBase("/icons/drowse-192.png"), sizes: "192x192", purpose: "any" },
+    { src: withBase("/icons/drowse-512.png"), sizes: "512x512", purpose: "any" },
+    { src: withBase("/icons/drowse-maskable-512.png"), sizes: "512x512", purpose: "maskable" },
   ],
 );
 
@@ -129,10 +148,10 @@ assert.ok(
 );
 if (release) {
   assert.match(sourceRevision, /^[0-9a-f]{40}$/);
-  assert.equal(sourceUrl, `https://github.com/stdlogits/drowse.ai/tree/${sourceRevision}`);
+  assert.equal(sourceUrl, `${sourceRepositoryUrl()}/tree/${sourceRevision}`);
 } else {
   assert.equal(sourceRevision, "preview");
-  assert.equal(sourceUrl, "https://github.com/stdlogits/drowse.ai");
+  assert.equal(sourceUrl, sourceRepositoryUrl());
 }
 assert.equal(builtLicense, sourceLicense, "hosted build has the wrong AGPL license");
 assert.match(serviceWorker, /index\.html/);
@@ -181,7 +200,7 @@ assert.doesNotMatch(serviceWorker, /huggingface|cdn\.hf\.co|model-.*\.safetensor
 if (release) {
   assert.doesNotMatch(headers.split(/\n\s*\n/)[0], /X-Robots-Tag:\s*noindex/i);
   assert.match(headers, /\/app\n  X-Robots-Tag: noindex, follow/);
-  const origin = new URL(/<link rel="canonical" href="([^"]+)"/.exec(index)[1]).origin;
+  const origin = new URL(/<link rel="canonical" href="([^"]+)"/.exec(index)[1]).origin + basePrefix();
   assert.equal(robots, releaseRobots(origin));
   const resources = agentResources(origin);
   for (const path of agentCatalogPaths) {
@@ -221,7 +240,7 @@ assert.doesNotMatch(headers, /^\/(?:video|images)\/\*/m, "no rules for the landi
 assert.ok(headers.includes("/social/*\n  ! Cross-Origin-Resource-Policy\n  Cross-Origin-Resource-Policy: cross-origin"), "share images must be embeddable by other sites");
 // Daughter's page has a share image of its own. (Some apps show no image that is over 600 KB.)
 const daughterPage = await readFile(resolve(root, "daughter.html"), "utf8");
-assert.deepEqual([...daughterPage.matchAll(/(?:property="og:image"|name="twitter:image") content="([^"]+)"/g)].map(([, url]) => url), Array(2).fill("https://drowse.ai/social/daughter.jpg"));
+assert.deepEqual([...daughterPage.matchAll(/(?:property="og:image"|name="twitter:image") content="([^"]+)"/g)].map(([, url]) => url), Array(2).fill(`${site}/social/daughter.jpg`));
 assert.match(daughterPage, /property="og:image:type" content="image\/jpeg"/);
 for (const image of ["daughter", "drowse"]) assert.ok((await stat(resolve(root, `social/${image}.jpg`))).size < 600_000, `social/${image}.jpg must be under 600 KB`);
 const thirdPartyLicenses = await readFile(resolve(root, "third-party-licenses.txt"), "utf8");
@@ -361,6 +380,7 @@ assert.ok(
   "hosted landing page is missing its local-compute promise",
 );
 
+console.log(`Entry ${(await stat(resolve(root, "assets", entryScript))).size} B, LandingRoot ${(await stat(resolve(root, "assets", landingChunks[0]))).size} B, worker ${Buffer.byteLength(runtimeWorkerSource) - carried} B excluding catalog, precache ${precacheBytes} B`);
 console.log(`Hosted ${release ? "release" : "preview"} shell build passed`);
 
 function escapeRegExp(text) {

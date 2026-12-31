@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { withBase } from "../basePath";
   import { onMount, tick } from "svelte";
   import type { Component } from "svelte";
   import { Icon, tips } from "@stdlogits/logprob";
@@ -243,7 +244,7 @@
     <section class="hero" bind:this={top} aria-labelledby="hero-title">
       {#if Top && top && name && foot && way}<Top host={top} {name} base={foot} button={way} onhand={(own) => { hand = own; }} />{/if}
       <h1 id="hero-title"><!-- svelte-ignore a11y_no_static_element_interactions --><!-- svelte-ignore a11y_click_events_have_key_events --><span class="page-brand" bind:this={name} translate="no" onclick={knock} onpointerup={knock}>drowse</span><i bind:this={foot} aria-hidden="true"></i></h1>
-      <a class="primary-action" href="/app" bind:this={way} onclick={press} onpointerenter={near} onpointerdown={near} onfocus={near}>Open drowse</a>
+      <a class="primary-action" href={withBase("/app")} bind:this={way} onclick={press} onpointerenter={near} onpointerdown={near} onfocus={near}>Open drowse</a>
     </section>
 
     <section class="example" aria-labelledby="example-title">
@@ -270,7 +271,7 @@
 
     <div class="who">
       <p class="audience" use:comes>For research, for teaching and for anyone curious about how language models work.</p>
-      <p class="trust-line" use:comes>Open source. The model runs on your device and your work stays there. <a href="/privacy">What leaves your device <span aria-hidden="true">→</span></a></p>
+      <p class="trust-line" use:comes>Open source. The model runs on your device and your work stays there. <a href={withBase("/privacy")}>What leaves your device <span aria-hidden="true">→</span></a></p>
     </div>
 
     <section class="capabilities" id="what-you-can-do" aria-labelledby="capabilities-title">
@@ -303,7 +304,7 @@
             <ul class="model-list" style:--rows={Math.ceil(group.models.length / 2)}>
               {#each group.models as model (model.id)}
                 <li use:comes>
-                  <a class="model-row" href={`/app?choose=1&model=${encodeURIComponent(model.id)}`} data-model={model.id}>
+                  <a class="model-row" href={withBase(`/app?choose=1&model=${encodeURIComponent(model.id)}`)} data-model={model.id}>
                     {@render glyph(model.id)}
                     <span class="model-copy"><strong>{model.name}</strong><span>{model.provider}</span></span>
                     <Icon name="right" />
@@ -351,7 +352,7 @@
         {#each faq as item (item.question)}
           <details use:comes>
             <summary>{item.question}<Icon name="down" /></summary>
-            <p>{#if item.link}{item.answer[0]}<a href={item.link.href}>{item.link.label}</a>{item.answer[1]}{:else}{item.answer[0]}{/if}</p>
+            <p>{#if item.link}{item.answer[0]}<a href={withBase(item.link.href)}>{item.link.label}</a>{item.answer[1]}{:else}{item.answer[0]}{/if}</p>
           </details>
         {/each}
       </div>
@@ -360,7 +361,7 @@
     <section class="closing" aria-label="Open the app">
       <Later early={4600} waits load={() => import("../landing/Rest.svelte")} props={{}} />
       <div class="closing-action" use:comes>
-        <a class="primary-action" href="/app">Open drowse</a>
+        <a class="primary-action" href={withBase("/app")}>Open drowse</a>
         <p>You choose a model inside.</p>
       </div>
     </section>

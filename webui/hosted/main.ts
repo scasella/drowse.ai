@@ -1,4 +1,6 @@
 /// <reference types="vite/client" />
+import { stripBase } from "../src/hosted/basePath";
+import { enableIsolation } from "../src/hosted/runtime/serviceWorker";
 import { hydrate, mount } from "svelte";
 import {
   againAfterMs,
@@ -21,6 +23,9 @@ import "@stdlogits/logprob/logprob.css";
 import "../src/lib/style/global.css";
 import "./site.css";
 
+// Private browsing can deny registration or session storage.
+void enableIsolation().catch(() => {});
+
 const target = document.getElementById("app");
 if (!target) throw new Error("drowse hosted: #app element missing in index.html");
 startTheme();
@@ -30,7 +35,7 @@ watchStillPointer();
 keepPlace();
 // The page's tools (lib/webmcp) load at once only in a browser that asks a page for them.
 const toolsStarted = browserAsks() ? startTools().catch(() => undefined) : undefined;
-const path = window.location.pathname.replace(/\/+$/, "") || "/";
+const path = stripBase(window.location.pathname).replace(/\/+$/, "") || "/";
 // Indexing policy lives in the static HTML: prerendered pages are indexable, while the app shell
 // and the not-found page already carry `noindex, follow`.
 
@@ -38,10 +43,10 @@ let controller: import("../src/lib/shell").HostedShellController | undefined;
 let component = null;
 let props = {};
 // Matches the `data-prerendered` key written by scripts/prerender-hosted.mjs for this route.
-let prerenderedKey: string | null = null;
+let prerenderedKey: string | null = path === "/" ? "landing" : path.slice(1);
 let bootstrapError: unknown = null;
 try {
-  const searchParams = new URLSearchParams(window.location.search);
+  const searchParams = /* @__PURE__ */ new URLSearchParams(window.location.search);
   const layoutFixture = import.meta.env.DEV && ["1", "instruments", "base"].includes(searchParams.get("layoutFixture") ?? "");
   if (
     import.meta.env.DEV &&
@@ -74,6 +79,7 @@ try {
   }
 
   if (layoutFixture) {
+    prerenderedKey = null;
     const [
       { createFixtureHostedRuntime },
       { installHostedController, installRuntimeCapabilities, installRuntimeClient },
@@ -94,25 +100,18 @@ try {
     component = (await import("../src/App.svelte")).default;
   } else if (path === "/") {
     component = (await import("../src/hosted/ui/LandingRoot.svelte")).default;
-    prerenderedKey = "landing";
   } else if (path === "/credits") {
     component = (await import("../src/hosted/ui/Credits.svelte")).default;
-    prerenderedKey = "credits";
   } else if (path === "/contact") {
     component = (await import("../src/hosted/ui/Contact.svelte")).default;
-    prerenderedKey = "contact";
   } else if (path === "/privacy") {
     component = (await import("../src/hosted/ui/pages/Privacy.svelte")).default;
-    prerenderedKey = "privacy";
   } else if (path === "/about") {
     component = (await import("../src/hosted/ui/pages/About.svelte")).default;
-    prerenderedKey = "about";
   } else if (path === "/contribute") {
     component = (await import("../src/hosted/ui/pages/Contribute.svelte")).default;
-    prerenderedKey = "contribute";
   } else if (path === "/third-party-licenses") {
     component = (await import("../src/hosted/ui/pages/ThirdPartyLicenses.svelte")).default;
-    prerenderedKey = "third-party-licenses";
   } else if (path === "/app") {
     const [{ default: HostedRoot }, { startHostedNetworkStateTracking }] = await Promise.all([
       import("../src/hosted/ui/HostedRoot.svelte"),

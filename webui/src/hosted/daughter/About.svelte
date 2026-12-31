@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { withBase } from "../basePath";
   // What there is to know of Daughter, and where to learn more.
   import { fade } from "svelte/transition";
   import { go } from "../ui/passage";
@@ -12,7 +13,7 @@
     if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     view.more = null;
-    go("/");
+    go(withBase("/"));
   }
   const JLENS = "https://transformer-circuits.pub/2026/workspace/", RLENS = "https://www.lesswrong.com/posts/nv8oedrnLXKRzNEL9/r-lens-making-j-lens-more-faithful-on-early-layers", TAPESTRY = "https://github.com/transkatgirl/Tapestry-Loom";
 </script>
@@ -32,8 +33,8 @@
       <li><a href={LENS} target="_blank" rel="noopener">Its neurons on Neuron Lens</a></li>
       <li><a href={REPORT} target="_blank" rel="noopener">OpenAI’s report on the agents</a></li>
       <li><a href={WEIGHTS} target="_blank" rel="noopener">Its weights</a></li>
-      <li><a href="/" onclick={home}>Drowse, which runs larger models in your browser</a></li>
-      <li><a href="/third-party-licenses" target="_blank" rel="noopener">Licenses</a></li>
+      <li><a href={withBase("/")} onclick={home}>Drowse, which runs larger models in your browser</a></li>
+      <li><a href={withBase("/third-party-licenses")} target="_blank" rel="noopener">Licenses</a></li>
     </ul>
   </div>
 </aside>

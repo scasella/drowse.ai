@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { withBase } from "../basePath";
   import { ThemeButton } from "@stdlogits/logprob";
   import { theme } from "../../lib/theme";
   import HeaderMenu, { type MenuGroup } from "../../lib/ui/HeaderMenu.svelte";
@@ -13,7 +14,7 @@
 
   let w = $state(1280), settings = $state(false);
   const phone = $derived(w <= 720), go = (href: string) => () => location.assign(href);
-  const PAGES: { label: string; href: string; at: Current }[] = [{ label: "Models", href: "/app?choose=1", at: "models" }, { label: "Credits", href: "/credits", at: "credits" }, { label: "Contribute", href: "/contribute", at: "contribute" }];
+  const PAGES: { label: string; href: string; at: Current }[] = [{ label: "Models", href: withBase("/app?choose=1"), at: "models" }, { label: "Credits", href: withBase("/credits"), at: "credits" }, { label: "Contribute", href: withBase("/contribute"), at: "contribute" }];
   const groups = $derived<MenuGroup[]>([
     ...(siteNavigation && phone ? [{ items: PAGES.map(({ label, href, at }) => ({ label, disabled: current === at, run: go(href) })) }] : []),
     { items: [{ label: "Settings", run: () => { settings = true; } }] },
@@ -24,7 +25,7 @@
 
 <header bind:clientWidth={w} class="page-header" class:home={current === "home"}>
   <!-- (The homepage says the name and offers the way in itself, large.) -->
-  {#if current !== "home"}<div class="page-leading"><a class="page-brand" href="/" aria-label="Drowse home" translate="no" onclick={homeward}>drowse</a></div>{/if}
+  {#if current !== "home"}<div class="page-leading"><a class="page-brand" href={withBase("/")} aria-label="Drowse home" translate="no" onclick={homeward}>drowse</a></div>{/if}
   {#if siteNavigation}
     <nav aria-label="Primary navigation">
       {#each PAGES as { label, href, at } (at)}<a {href} aria-current={current === at ? "page" : undefined}>{label}</a>{/each}
@@ -33,7 +34,7 @@
   <div class="header-end">
     <!-- (By the width of the window and not by script: on a phone it would be seen until the script is there.) -->
     <span class="wide"><ThemeButton {theme} /></span>
-    {#if siteNavigation && current !== "home"}<a class="open-action" href="/app">Open drowse</a>{/if}
+    {#if siteNavigation && current !== "home"}<a class="open-action" href={withBase("/app")}>Open drowse</a>{/if}
     <HeaderMenu {groups} extra={phone ? extra : undefined} />
   </div>
 </header>

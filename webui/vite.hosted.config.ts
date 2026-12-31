@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { basePath, basePrefix, sourceRepositoryUrl, withBase } from "./scripts/base-path.mjs";
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { fileURLToPath, URL } from "node:url";
@@ -7,7 +7,7 @@ import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { defineConfig, type Plugin } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 import { siteTitle, siteDescription, siteAccent, themeColors, socialTitle, socialDescription, socialImagePath, socialImageType, socialImageAlt, publicOrigin, discoveryMetadata, pageDiscoveryMetadata } from "./scripts/site-metadata.mjs";
-import { sitePublication, discoveryTags, themeInitScript } from "./scripts/site-publication.mjs";
+import { sitePublication, discoveryTags, themeInitScript, shellAssets } from "./scripts/site-publication.mjs";
 import { guidePages, htmlGuidePaths, sitePages } from "./scripts/site-content.mjs";
 import { prerenderPages } from "./scripts/prerender-hosted.mjs";
 import { thirdPartyLicenseText } from "./scripts/third-party-licenses.mjs";
@@ -45,16 +45,19 @@ if (
 // The engine build the lock pins, as the build's provenance and page metadata name it.
 const runtimeEngine = `melatonin@${runtimeLock.engine.melatoninVersion}+drowse-core@${runtimeLock.engine.drowseCoreVersion}`;
 const runtimeWireFormat = runtimeLock.wireFormat;
-const sourceRepositoryUrl = "https://github.com/stdlogits/drowse.ai";
+const base = basePath();
+const escapedPrefix = basePrefix().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const repositoryUrl = sourceRepositoryUrl();
 const sourceUrl = releaseBuild
-  ? `${sourceRepositoryUrl}/tree/${artifactSourceRevision}`
-  : sourceRepositoryUrl;
+  ? `${repositoryUrl}/tree/${artifactSourceRevision}`
+  : repositoryUrl;
 const pageDescription = siteDescription;
 const manifestDescription = siteDescription;
 const pageTitle = siteTitle;
 const siteOrigin = publicOrigin(process.env.DROWSE_PUBLIC_ORIGIN);
 const projectLicense = await readFile(fromRoot("../LICENSE"), "utf8");
 const appDefine = {
+  __DROWSE_SOURCE_REPO__: JSON.stringify(repositoryUrl),
   __DROWSE_HOSTED_RELEASE__: JSON.stringify(releaseBuild),
   __DROWSE_SOURCE_REVISION__: JSON.stringify(releaseRevision),
   __DROWSE_SOURCE_URL__: JSON.stringify(sourceUrl),
@@ -67,7 +70,7 @@ const appDefine = {
 // Logprob's pre-paint theme step for the hosted pages (public-hosted/theme-init.js): served as a file
 // in dev, inlined at build with its digest in the CSP. It names the key lib/theme.ts's createTheme uses.
 const themeScript = await themeInitScript();
-const themeScriptTag = '<script src="/theme-init.js" data-logprob-theme-key="drowse.theme" data-logprob-theme-home="dark"></script>';
+const themeScriptTag = `<script src="${base}theme-init.js" data-logprob-theme-key="drowse.theme" data-logprob-theme-home="dark"></script>`;
 // Each prerendered route: output file, the `data-prerendered` key main.ts checks, and its metadata.
 const guideByPath = new Map(guidePages.map((page) => [page.path, page]));
 const pageMetadata = new Map([...guidePages, ...sitePages].map((page) => [page.path, page]));
@@ -118,7 +121,7 @@ const releaseMetadata: Plugin = {
       ...Object.fromEntries(prerenderedRoutes.map((route) => [route.key, { component: route.component, props: route.props }])),
     }, {
       define: appDefine,
-      assetUrl: (filename: string, source: Buffer) => `/${this.getFileName(this.emitFile({ type: "asset", name: basename(filename), source }))}`,
+      assetUrl: (filename: string, source: Buffer) => `${base}${this.getFileName(this.emitFile({ type: "asset", name: basename(filename), source }))}`,
     });
     landingBody = prerendered.landing.body;
     landingStyle = this.getFileName(this.emitFile({ type: "asset", name: "landing-prerender.css", source: prerendered.landing.css }));
@@ -162,7 +165,7 @@ const releaseMetadata: Plugin = {
     }
     if (landingBody) {
       transformed = transformed.replace('<div id="app"></div>', `<div id="app" data-prerendered="landing">${landingBody}</div>`)
-        .replace("</head>", `<link rel="stylesheet" href="/${landingStyle}" data-prerender-style />\n</head>`);
+        .replace("</head>", `<link rel="stylesheet" href="${base}${landingStyle}" data-prerender-style />\n</head>`);
     }
     if (transformed.includes("__DROWSE_")) {
       throw new Error("Hosted index contains an unresolved Drowse metadata placeholder");
@@ -207,7 +210,7 @@ function routeDocument(index: string, route: (typeof prerenderedRoutes)[number],
   const landing = `<div id="app" data-prerendered="landing">${landingBody}</div>`;
   if (!html.includes(landing)) throw new Error("Hosted page template is missing the prerendered landing");
   html = html.replace(landing, () => `<div id="app" data-prerendered="${escapeAttribute(route.key)}">${page.body}</div>`);
-  html = replaceOnce(html, /<link rel="stylesheet" href="[^"]+" data-prerender-style \/>/, `<link rel="stylesheet" href="/${page.style}" data-prerender-style />`, "prerender style");
+  html = replaceOnce(html, /<link rel="stylesheet" href="[^"]+" data-prerender-style \/>/, `<link rel="stylesheet" href="${base}${page.style}" data-prerender-style />`, "prerender style");
   if (html.includes("__DROWSE_")) throw new Error(`Hosted page ${route.path} contains an unresolved placeholder`);
   return html;
 }
@@ -223,7 +226,7 @@ const sitePagesPlugin: Plugin = {
     const preloads = fontPreloads.map((pattern) => {
       const fonts = Object.keys(bundle).filter((name) => pattern.test(name));
       if (fonts.length !== 1) throw new Error(`Hosted build expected one font matching ${pattern}, found ${fonts.length}`);
-      return `<link rel="preload" href="/${fonts[0]}" as="font" type="font/woff2" crossorigin />`;
+      return `<link rel="preload" href="${base}${fonts[0]}" as="font" type="font/woff2" crossorigin />`;
     }).join("\n    ");
     const indexSource = String(index.source).replace(/(\s*)<link rel="stylesheet"/, `$1${preloads}$1<link rel="stylesheet"`);
     if (!indexSource.includes(preloads)) throw new Error("Hosted index has no stylesheet to preload fonts before");
@@ -243,7 +246,7 @@ const previewAppPage: Plugin = {
   name: "drowse-preview-app-page",
   configurePreviewServer(server) {
     server.middlewares.use((request, _, next) => {
-      request.url = request.url?.replace(/^\/app\/?(?=$|\?)/, "/app-shell.html");
+      request.url = request.url?.replace(new RegExp(`^${escapedPrefix}/app/?(?=$|\\?)`), withBase("/app-shell.html"));
       next();
     });
   },
@@ -263,7 +266,9 @@ const notFoundPage: Plugin = {
       .replace(/<link[^>]*data-prerender-style[^>]*>/g, "")
       .replace(/<title>[^<]*<\/title>/, "<title>Drowse workbench</title>")
       .replace("<head>", '<head>\n<meta name="robots" content="noindex, follow" />');
-    this.emitFile({ type: "asset", fileName: "app-shell.html", source: shell });
+    for (const [fileName, source] of shellAssets(shell)) {
+      this.emitFile({ type: "asset", fileName, source });
+    }
     // Daughter's page (src/hosted/daughter) is found from the site's name rather than its menu or a search. It is one document
     // that draws itself, so it has the shell's body and a card of its own.
     const about = "A very small language model that seventeen AI agents trained on their own Chinese poetry. Write it a line, and it answers in verse.";
@@ -277,15 +282,15 @@ const notFoundPage: Plugin = {
     };
     for (const chunk of Object.values(bundle)) if (chunk.type === "chunk" && /\/daughter\/(?:Root\.svelte|index\.ts)$/.test(chunk.facadeModuleId ?? "")) add(chunk.fileName);
     if (own.size < 3) throw new Error("Daughter's page has lost its script");
-    const early = [...own].filter((name) => !shell.includes(name)).map((name) => name.endsWith(".css") ? `<link rel="preload" as="style" crossorigin href="/${name}" />` : `<link rel="modulepreload" crossorigin href="/${name}" />`).join("\n");
+    const early = [...own].filter((name) => !shell.includes(name)).map((name) => name.endsWith(".css") ? `<link rel="preload" as="style" crossorigin href="${base}${name}" />` : `<link rel="modulepreload" crossorigin href="${base}${name}" />`).join("\n");
     this.emitFile({ type: "asset", fileName: "daughter.html", source: shell
       .replace("<title>Drowse workbench</title>", "<title>Daughter · Drowse</title>")
       .replace(/(<meta\s+(?:name="description"|property="og:description"|name="twitter:description")\s+content=")[^"]*/g, `$1${about}`)
       .replace(/(<meta (?:property="og:title"|name="twitter:title") content=")[^"]*/g, "$1Daughter")
-      .replace(/(<meta (?:property="og:image"|name="twitter:image") content=")[^"]*\/social\/[^"]*/g, "$1https://drowse.ai/social/daughter.jpg")
+      .replace(/(<meta (?:property="og:image"|name="twitter:image") content=")[^"]*\/social\/[^"]*/g, `$1${siteOrigin || "https://drowse.ai"}${base}social/daughter.jpg`)
       .replace(/(<meta (?:property="og:image:alt"|name="twitter:image:alt") content=")[^"]*/g, "$1Daughter: a lit paper lantern hangs from a flowering bough under a full moon, with a verse on each of its petals")
       .replace(/(<meta name="theme-color" content=")[^"]*/, "$1#1b1f2c")
-      .replace(/<link rel="icon"[^>]*favicon\.ico[^>]*>\s*<link rel="icon"[^>]*favicon\.svg[^>]*>/, '<link rel="icon" type="image/png" sizes="64x64" href="/icons/daughter-64.png" />')
+      .replace(/<link rel="icon"[^>]*favicon\.ico[^>]*>\s*<link rel="icon"[^>]*favicon\.svg[^>]*>/, `<link rel="icon" type="image/png" sizes="64x64" href="${base}icons/daughter-64.png" />`)
       .replace("/icons/apple-touch-icon.png", "/icons/daughter-180.png")
       // (Of the site's own faces only its name is set in one here.)
       .replace(/<link rel="preload"[^>]*WixMadeforText[^>]*>\s*/, "")
@@ -306,12 +311,13 @@ const offlineRuntimeAssets: Plugin = {
     this.emitFile({
       type: "asset",
       fileName: "runtime-assets.json",
-      source: JSON.stringify({ assets: assets.map(name => `/${name}`) }),
+      source: JSON.stringify({ assets: assets.map(name => withBase(name)) }),
     });
   },
 };
 
 export default defineConfig({
+  base,
   root: fromRoot("./hosted"),
   publicDir: fromRoot("./public-hosted"),
   cacheDir: process.env.DROWSE_VITE_CACHE_DIR ?? fromRoot("../node_modules/.vite-hosted"),
@@ -336,35 +342,35 @@ export default defineConfig({
         "LICENSE-Wix-Madefor.txt",
       ],
       manifest: {
-        id: "/app",
+        id: withBase("/app"),
         name: "Drowse",
         short_name: "Drowse",
         description: manifestDescription,
-        start_url: "/app",
-        scope: "/",
+        start_url: withBase("/app"),
+        scope: base,
         display: "standalone",
         display_override: ["standalone", "minimal-ui"],
         launch_handler: { client_mode: "focus-existing" },
         shortcuts: [
-          { name: "Chats", short_name: "Chats", url: "/app", description: "Open your saved chats" },
-          { name: "Models", short_name: "Models", url: "/app?choose=1", description: "Choose a model to run" },
+          { name: "Chats", short_name: "Chats", url: withBase("/app"), description: "Open your saved chats" },
+          { name: "Models", short_name: "Models", url: withBase("/app?choose=1"), description: "Choose a model to run" },
         ],
         background_color: themeColors.dark,
         theme_color: siteAccent,
         categories: ["developer", "productivity", "utilities"],
         icons: [
           {
-            src: "/icons/drowse-192.png",
+            src: withBase("/icons/drowse-192.png"),
             sizes: "192x192",
             type: "image/png",
           },
           {
-            src: "/icons/drowse-512.png",
+            src: withBase("/icons/drowse-512.png"),
             sizes: "512x512",
             type: "image/png",
           },
           {
-            src: "/icons/drowse-maskable-512.png",
+            src: withBase("/icons/drowse-maskable-512.png"),
             sizes: "512x512",
             type: "image/png",
             purpose: "maskable",
@@ -374,17 +380,18 @@ export default defineConfig({
       // The manifest icons already match globPatterns; adding them again duplicates precache entries.
       includeManifestIcons: false,
       workbox: {
+        importScripts: ["./coi-sw-hook.js"],
         cacheId: "drowse-hosted",
         clientsClaim: true,
         cleanupOutdatedCaches: true,
         ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^v$/],
         globPatterns: ["**/*.{css,html,js,json,png,svg,wasm,woff2}", "LICENSE"],
         globIgnores: [
-          "_worker.js", "_routes.json", "404.html", "daughter.html", "skills/**", ".well-known/**",
+          "_worker.js", "_routes.json", "404.html", "app.html", "daughter.html", "coi-sw-hook.js", "skills/**", ".well-known/**",
           // Prerendered pages are network-first documents (see the page route below), not precache entries.
           "credits.html", "contact.html", "contribute.html", "third-party-licenses.html", "privacy.html", "about.html",
           "assets/prerender-*.css",
-          "assets/{Privacy,About,Contribute,ThirdPartyLicenses,SitePage,GuideContent,site-content,NotFound}-*",
+          "assets/{Privacy,About,Contribute,ThirdPartyLicenses,SitePage,GuideContent,site-content,notFoundMessages}-*",
           // Browser-agent workspace tools load only when the experimental model context is present.
           "assets/{workspaceTools,serviceTools,generation}-*.js",
           // Inlined into every document at build time.
@@ -422,22 +429,25 @@ export default defineConfig({
               : entry),
           warnings: [],
         })],
-        navigateFallback: "/app",
-        navigateFallbackAllowlist: [/^\/app\/?(?:\?.*)?$/],
+        navigateFallback: withBase("/app"),
+        navigateFallbackAllowlist: [new RegExp(`^${escapedPrefix}/app/?(?:\\?.*)?$`)],
         navigateFallbackDenylist: [/[?&]app-recovery=/],
         runtimeCaching: [
           {
             // Prerendered pages come from the network so visitors get current, crawlable HTML. Offline,
             // a page opened before is reused; credits and contact otherwise boot from the app shell.
-            urlPattern: ({ request, url }) => request.mode === "navigate" &&
-              /^\/(?:credits|contact|contribute|third-party-licenses|privacy|about|daughter)$/.test(url.pathname),
+            urlPattern: ({ request, url }) => url.href.startsWith(self.registration.scope) &&
+              !(request.cache === "only-if-cached" && request.mode !== "same-origin") &&
+              !url.href.startsWith(self.registration.scope + "social/") &&
+              request.mode === "navigate" &&
+              /^(?:credits|contact|contribute|third-party-licenses|privacy|about|daughter)$/.test(url.href.slice(self.registration.scope.length).split("?")[0]),
             handler: "NetworkFirst",
             options: {
               cacheName: "drowse-hosted-pages-v1",
               networkTimeoutSeconds: 5,
               expiration: { maxEntries: 16, purgeOnQuotaError: true },
               cacheableResponse: { statuses: [200] },
-              precacheFallback: { fallbackURL: "/app" },
+              precacheFallback: { fallbackURL: withBase("/app") },
             },
           },
           {
@@ -470,6 +480,24 @@ export default defineConfig({
               expiration: { maxEntries: 24, purgeOnQuotaError: true },
               cacheableResponse: { statuses: [200] },
             },
+          },
+          // The network-first documents also need their styles and portraits offline.
+          {
+            urlPattern: /\/assets\/(?:prerender-[^/]+\.css|[^/]+\.(?:jpg|webp))$/,
+            handler: "CacheFirst",
+            options: {
+              cacheName: "drowse-hosted-page-assets-v1",
+              expiration: { maxEntries: 24, purgeOnQuotaError: true },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+          // Give the isolation hook a response even for an uncached deep link or worker.
+          {
+            urlPattern: ({ request, url }) => url.href.startsWith(self.registration.scope) &&
+              !(request.cache === "only-if-cached" && request.mode !== "same-origin") &&
+              !url.href.startsWith(self.registration.scope + "social/") &&
+              (request.mode === "navigate" || ["document", "worker", "sharedworker"].includes(request.destination)),
+            handler: "NetworkOnly",
           },
         ],
       },

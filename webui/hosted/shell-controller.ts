@@ -1443,6 +1443,7 @@ function checksFromCapabilities(capabilities: RuntimeCapabilities): HostedCheckI
   const storageState = !capabilities.opfs || !capabilities.indexedDb
     ? "fail"
     : capabilities.storage.availableBytes === null ? "warn" : "pass";
+  const allowNonIsolated = import.meta.env.VITE_DROWSE_ALLOW_NON_ISOLATED === "1";
   const runtimePrerequisites = capabilities.dedicatedWorker && capabilities.webAssembly;
   const runtimeReady = capabilities.operations.generation.available;
   const runtimeDeviceBlocked = capabilities.issues.some((issue) => issue.severity === "hard");
@@ -1450,11 +1451,13 @@ function checksFromCapabilities(capabilities: RuntimeCapabilities): HostedCheckI
     {
       id: "secure",
       label: "Private browser connection",
-      state: capabilities.secureContext && capabilities.crossOriginIsolated ? "pass" : "fail",
+      state: !capabilities.secureContext ? "fail" : capabilities.crossOriginIsolated ? "pass" : allowNonIsolated ? "warn" : "fail",
       detail: !capabilities.secureContext
         ? "Open Drowse over HTTPS or localhost."
         : !capabilities.crossOriginIsolated
-          ? "This site is missing the browser isolation settings needed to keep model work separate."
+          ? allowNonIsolated
+            ? "Cross-origin isolation is unavailable. Model work can continue without it."
+            : "This site is missing the browser isolation settings needed to keep model work separate."
           : "The private browser features Drowse needs are active.",
     },
     {

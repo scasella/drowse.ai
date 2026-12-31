@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { appRegistration } from "../runtime/serviceWorker";
+  import { stripBase } from "../basePath";
   import { MorphText } from "@stdlogits/logprob";
   import { onDestroy, onMount } from "svelte";
   import { registerUpdateActions } from "../../lib/webmcp/lifecycle";
@@ -127,7 +129,7 @@
 
   async function initializeServiceWorker(): Promise<void> {
     if ("serviceWorker" in navigator && hostedNetworkIsOffline()) {
-      const registration = await navigator.serviceWorker.getRegistration("/");
+      const registration = await appRegistration();
       if (destroyed) return;
       if (registration?.active && navigator.serviceWorker.controller) {
         offlineReady = true;
@@ -137,7 +139,7 @@
     }
     // The app needs the worker for offline models; on the public pages, installing it can wait until
     // the page has loaded and gone idle so the precache doesn't compete with first paint.
-    if (/^\/app(?:\/|$)/.test(window.location.pathname)) startUpdateMonitoring();
+    if (/^\/app(?:\/|$)/.test(stripBase(window.location.pathname))) startUpdateMonitoring();
     else if (document.readyState === "complete") deferUpdateMonitoring();
     else window.addEventListener("load", deferUpdateMonitoring, { once: true });
   }

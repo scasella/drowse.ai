@@ -1,3 +1,4 @@
+import { repositoryUrl } from "../../hosted/basePath";
 // What `window.drowse` does (loader.ts). It runs the same actions as an agent's tools and the page's buttons, and what it does shows on
 // the page. Unlike the tools it answers with the result itself: whole, waited for, and with an error thrown.
 import { getRuntimeClient } from "../runtime/registry";
@@ -22,7 +23,7 @@ const HELP = `drowse runs this page from a script. Every call returns a promise.
   await drowse.describe("drowse_token_anatomy")  what one of them takes
   await drowse.call("drowse_token_anatomy", { node_id, raw_index: 0 })
 
-More: https://github.com/stdlogits/drowse.ai/blob/main/webui/docs/webmcp.md`;
+More: ${repositoryUrl}/blob/main/webui/docs/webmcp.md`;
 
 export function help(): string { console.log(HELP); return HELP; }
 

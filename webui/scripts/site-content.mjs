@@ -1,4 +1,6 @@
-const repository = "https://github.com/stdlogits/drowse.ai";
+import { sourceRepositoryUrl } from "./base-path.mjs";
+
+const repository = typeof __DROWSE_SOURCE_REPO__ === "string" ? __DROWSE_SOURCE_REPO__ : sourceRepositoryUrl();
 /** A file in this repository. */
 const source = (path) => `${repository}/blob/main/${path}`;
 
@@ -65,7 +67,7 @@ export const htmlGuides = [
       },
       {
         heading: "People and source code",
-        paragraphs: ["Drowse's public credits identify a9lim and treetown as the team building and maintaining the project, alongside contributors and acknowledgments. The source is stdlogits/drowse.ai on GitHub. The credits page links the team's public profiles."],
+        paragraphs: [`Drowse's public credits identify a9lim and treetown as the team building and maintaining the project, alongside contributors and acknowledgments. The source is ${repository.replace("https://github.com/", "")} on GitHub. The credits page links the team's public profiles.`],
         links: [{ label: "Team and credits", href: "/credits" }, { label: "Source repository", href: repository }],
       },
       {

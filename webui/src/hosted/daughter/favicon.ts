@@ -1,3 +1,4 @@
+import { withBase } from "../basePath";
 // The tab's icon while Daughter's page is up, which goes with the page: a blossom whose five petals open as a verse is written, each
 // in the colour of what wrote that fifth of it; all of one colour while a character is read; a lantern while the loom is looked at
 // as one; and by night before the moon. It has no colour that isn't on the page, and nothing between two of them.
@@ -117,7 +118,7 @@ function picture(shown: Shown) {
 }
 
 /** The site's own. (A visitor who came straight to this page has a document with this page's.) */
-const SITE = [{ href: "/favicon.ico", sizes: "32x32" }, { href: "/favicon.svg", type: "image/svg+xml" }];
+const SITE = [{ href: withBase("/favicon.ico"), sizes: "32x32" }, { href: withBase("/favicon.svg"), type: "image/svg+xml" }];
 let theirs: HTMLLinkElement[] | null = null, mine: HTMLLinkElement | null = null;
 let now: Shown | null = null, going = 0;
 function put(shown: Shown) {
@@ -140,7 +141,7 @@ function put(shown: Shown) {
 export function tabIcon(shown: Shown | null) {
   clearTimeout(going);
   // (And what an iPhone would keep on its home screen.)
-  document.head.querySelector('link[rel="apple-touch-icon"]')?.setAttribute("href", `/icons/${shown ? "daughter-180" : "apple-touch-icon"}.png`);
+  document.head.querySelector('link[rel="apple-touch-icon"]')?.setAttribute("href", withBase(`/icons/${shown ? "daughter-180" : "apple-touch-icon"}.png`));
   if (!shown) {
     mine?.remove();
     if (theirs) document.head.append(...theirs);

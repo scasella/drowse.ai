@@ -85,7 +85,7 @@ Keep existing human edits, authentication, download choices, file pickers, and d
     [".well-known/agent-skills/index.json", `${JSON.stringify(index, null, 2)}\n`],
     ["skills/drowse/SKILL.md", skill],
   ]);
-  if (site) {
+  if (site.startsWith("https://")) {
     const catalog = {
       specVersion: "1.0",
       host: { displayName: "Drowse", identifier: site },

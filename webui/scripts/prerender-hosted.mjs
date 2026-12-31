@@ -1,3 +1,4 @@
+import { basePath } from "./base-path.mjs";
 import { readFile } from "node:fs/promises";
 import { extname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,6 +34,7 @@ export async function prerenderPages(pages, { define = {}, assetUrl } = {}) {
   for (const key of used) if (!prerenderedComponents[key]) throw new Error(`Unknown prerendered component ${key}`);
   const server = await createServer({
     configFile: false,
+    base: basePath(),
     root: webuiRoot,
     publicDir: false,
     logLevel: "error",

@@ -169,12 +169,12 @@ export class BrowserCapabilityChecker {
     const platform = browserPlatform(navigator.userAgent, navigatorSignals);
 
     hardUnless(secureContext, "INSECURE_CONTEXT", "Drowse requires a secure HTTPS context", issues);
-    hardUnless(
-      crossOriginIsolated,
-      "CROSS_ORIGIN_ISOLATION_REQUIRED",
-      "Drowse requires working COOP and COEP cross-origin isolation headers",
-      issues,
-    );
+    if (!crossOriginIsolated) {
+      const code = "CROSS_ORIGIN_ISOLATION_REQUIRED";
+      issues.push(import.meta.env.VITE_DROWSE_ALLOW_NON_ISOLATED === "1"
+        ? advisory(code, "Cross-origin isolation is unavailable. Model work can continue without it.")
+        : hard(code, "Drowse requires working COOP and COEP cross-origin isolation headers"));
+    }
     hardUnless(dedicatedWorker, "WORKER_UNAVAILABLE", "Dedicated Web Workers are unavailable", issues);
     hardUnless(indexedDb, "INDEXEDDB_UNAVAILABLE", "IndexedDB is unavailable", issues);
     hardUnless(

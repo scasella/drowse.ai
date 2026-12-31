@@ -1,3 +1,4 @@
+import { withBase } from "../basePath";
 // The way to Daughter's page (src/hosted/daughter) and back. Eight clicks on the site's name in the header, on the home page,
 // each within three seconds of the last, open it: eight because it is the lucky number in Chinese, the language the model
 // was raised on. The third click starts to turn the name red, and each after it beats harder. Both pages are on screen
@@ -5,7 +6,7 @@
 // with /daughter's own address, and stays out of every other visit.
 import { mount } from "svelte";
 
-const CLICKS = 8, PATH = "/daughter";
+const CLICKS = 8, PATH = withBase("/daughter");
 /** How soon after one press the next has to come, ms. */
 export const WITHIN = 3000;
 export const isDaughter = (path = location.pathname) => path === PATH || path.startsWith(`${PATH}/`);

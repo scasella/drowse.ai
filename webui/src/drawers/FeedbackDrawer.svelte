@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { withBase } from "../hosted/basePath";
   import ContactForm from "../lib/ui/ContactForm.svelte";
   import { CONTACT_ADDRESS } from "../lib/contact";
   import { IconButton } from "@stdlogits/logprob";
@@ -11,7 +12,7 @@
   <header class="dlg-head"><h2>Share feedback</h2><IconButton icon="close" label="Close feedback" onclick={closeDrawer} /></header>
   <div class="body">
     <ContactForm source="feedback" ondone={closeDrawer} />
-    <p class="contact-link">Need help? <a class="prose-link" href={runtimeClient.mode === "http" ? "https://drowse.ai/contact" : "/contact"} target="_blank" rel="noreferrer">Contact us<span class="sr-only"> (opens a new tab)</span></a> or email <a class="prose-link" href={`mailto:${CONTACT_ADDRESS}`}>{CONTACT_ADDRESS}</a>.</p>
+    <p class="contact-link">Need help? <a class="prose-link" href={runtimeClient.mode === "http" ? "https://drowse.ai/contact" : withBase("/contact")} target="_blank" rel="noreferrer">Contact us<span class="sr-only"> (opens a new tab)</span></a> or email <a class="prose-link" href={`mailto:${CONTACT_ADDRESS}`}>{CONTACT_ADDRESS}</a>.</p>
   </div>
 </section>
 

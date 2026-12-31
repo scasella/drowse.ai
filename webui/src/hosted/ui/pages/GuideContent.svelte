@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { withBase } from "../../basePath";
   import { Icon } from "@stdlogits/logprob";
   import { htmlGuidePaths, type GuidePage, type GuideLink } from "../../../../scripts/site-content.mjs";
 
@@ -8,7 +9,7 @@
   const htmlRoutes = new Set(["/", "/app", "/credits", "/contact", "/contribute", "/third-party-licenses", ...htmlGuidePaths]);
   const internalHref = (href: string) => {
     const path = href.split(/[?#]/, 1)[0];
-    return htmlRoutes.has(path) ? href : `${path}.md`;
+    return withBase(htmlRoutes.has(path) ? href : `${path}.md`);
   };
   const isExternal = (link: GuideLink) => !link.href.startsWith("/");
   const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { withBase } from "./hosted/basePath";
   // The dashboard shell, drawn in Logprob: the header (the drowse mark, the rooms as tabs, the model
   // pill, search and the theme), then the room you are in. The workbench is home (Thread | Page |
   // Inspector); Units, Lens and Probes read the conversation, Artifacts prepares what they read
@@ -528,7 +529,7 @@
     <div class="dw-row">
       <button type="button" class="dw-button" onclick={runBootstrap}>Try again</button>
       {#if runtimeClient.mode !== "http"}
-        <button type="button" class="dw-quiet" onclick={() => window.location.assign("/app")}>Model setup</button>
+        <button type="button" class="dw-quiet" onclick={() => window.location.assign(withBase("/app"))}>Model setup</button>
       {/if}
     </div>
   </main>

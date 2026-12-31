@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { withBase } from "../hosted/basePath";
   import { Expander, IconButton, MorphText } from "@stdlogits/logprob";
   import Loading from "../lib/ui/Loading.svelte";
   import ResetSettings from "../lib/ui/ResetSettings.svelte";
@@ -268,7 +269,7 @@
   async function chooseModel(): Promise<void> {
     if (!controller) return;
     await run("switch", async () => {
-      const url = new URL("/app", window.location.href);
+      const url = new URL(withBase("/app"), window.location.href);
       if (new URL(window.location.href).searchParams.get("fixture") === "1") {
         url.searchParams.set("fixture", "1");
       }
@@ -576,9 +577,9 @@
       <nav aria-label="Project links">
         <span>GNU AGPL v3 or later</span>
         <span aria-hidden="true">·</span>
-        <a href="https://drowse.ai/contribute" target="_blank" rel="noreferrer">Contribute</a>
+        <a href={withBase("/contribute")} target="_blank" rel="noreferrer">Contribute</a>
         <span aria-hidden="true">·</span>
-        <a href="/credits" target="_blank" rel="noreferrer">Credits</a>
+        <a href={withBase("/credits")} target="_blank" rel="noreferrer">Credits</a>
       </nav>
       <p>© 2026 Drowse Contributors</p>
     </footer>

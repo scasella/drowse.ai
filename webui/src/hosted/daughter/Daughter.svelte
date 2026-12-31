@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { withBase } from "../basePath";
   import { onMount, tick, untrack } from "svelte";
   import { fade } from "svelte/transition";
   import { theme } from "../../lib/theme";
@@ -499,7 +500,7 @@
     if (n >= SHOWS) director.splash(n - SHOWS + 1, n === HOME); else if (n > 1) director.hush();
     if (n < HOME) return;
     presses = 0;
-    go("/");
+    go(withBase("/"));
   }
   function converse() {
     hideTip();
@@ -596,7 +597,7 @@
   <i class="gauge" aria-hidden="true" bind:this={gauge}></i>
   <i class="hem" aria-hidden="true"></i>
   <header>
-    <a class="mark" href="/" translate="no" aria-label={talking ? "Back to the conversation. Press eight times for Drowse’s home page." : "Press eight times for Drowse’s home page."} bind:this={mark} onclick={home} onpointerup={home} onpointerdown={() => director.ready()} onpointerenter={() => { lingers = window.setTimeout(() => director.ready(), 140); }} onpointerleave={() => clearTimeout(lingers)} onfocus={() => director.ready()}>drowse</a>
+    <a class="mark" href={withBase("/")} translate="no" aria-label={talking ? "Back to the conversation. Press eight times for Drowse’s home page." : "Press eight times for Drowse’s home page."} bind:this={mark} onclick={home} onpointerup={home} onpointerdown={() => director.ready()} onpointerenter={() => { lingers = window.setTimeout(() => director.ready(), 140); }} onpointerleave={() => clearTimeout(lingers)} onfocus={() => director.ready()}>drowse</a>
     <div class="tools" data-in bind:this={tools}>
       {#if talking}<button type="button" class="tool fresh" onclick={again} out:fade={yields()}><span class="chop" lang="zh-Hant" aria-hidden="true">新</span><span class="name">New<span class="rest">{" chat"}</span></span></button>{/if}
       {#if talk.knots.size}<button type="button" class="tool fresh" out:fade={yields()} aria-pressed={view.loom && !view.whole} onclick={() => weave(!view.loom || view.whole)}><span class="chop" lang="zh-Hant" aria-hidden="true">織</span><span class="name">Loom</span></button>{/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { repositoryUrl, withBase } from "../basePath";
   import { Icon, MorphText, tips } from "@stdlogits/logprob";
   import a9limPortrait from "../../assets/credits/a9lim.jpg";
   import treetownPortrait from "../../assets/credits/treetown.jpg";
@@ -15,7 +16,6 @@
   const releaseBuild = typeof __DROWSE_HOSTED_RELEASE__ !== "undefined" && __DROWSE_HOSTED_RELEASE__;
   const sourceRevision = typeof __DROWSE_SOURCE_REVISION__ === "string" ? __DROWSE_SOURCE_REVISION__ : "preview";
   const version = typeof __DROWSE_VERSION__ === "string" ? __DROWSE_VERSION__ : "5.3.0";
-  const repositoryUrl = "https://github.com/stdlogits/drowse.ai";
   // X profile verification snapshot, checked 2026-09-06 (voooooogel: 2026-09-07, _lyraaaa_: 2026-12-28).
   const team = [
     { name: "a9lim", handle: "@_a9lim", profile: "https://x.com/_a9lim", website: "a9l.im", portrait: a9limPortrait, verification: "blue" },
@@ -29,7 +29,7 @@
 
   type License = { label: string; href: string };
   type Credit = { name: string; by?: string; note: string; href?: string; license?: License };
-  const thirdParty = "/third-party-licenses";
+  const thirdParty = withBase("/third-party-licenses");
   // Sources follow browser-runtime/runtime-lock.json. Licenses follow the hosted model closure checks.
   const catalogModels: Credit[] = [
     { name: "Sprout 1.1", by: "Standard Logits", href: "https://huggingface.co/stdlogits/sprout-1.1",
@@ -75,14 +75,14 @@
   ];
   const software: Credit[] = [
     { name: "melatonin", by: "Standard Logits", href: "https://github.com/stdlogits/melatonin", note: "Runs models in the browser on WebGPU, with the hook programs Drowse steers and reads through.", license: { label: "MIT", href: thirdParty } },
-    { name: "drowse-core", by: "Standard Logits", href: repositoryUrl, note: "Drowse's Rust core, compiled to WebAssembly: prompt rendering, steering composition and fitting.", license: { label: "AGPL-3.0", href: "/LICENSE" } },
+    { name: "drowse-core", by: "Standard Logits", href: repositoryUrl, note: "Drowse's Rust core, compiled to WebAssembly: prompt rendering, steering composition and fitting.", license: { label: "AGPL-3.0", href: withBase("/LICENSE") } },
     { name: "Svelte", by: "Svelte contributors", href: "https://svelte.dev", note: "The interface framework.", license: { label: "MIT", href: thirdParty } },
     { name: "Vite", by: "Vite contributors", href: "https://vite.dev", note: "Builds the site.", license: { label: "MIT", href: thirdParty } },
     { name: "fflate", by: "Arjun Barrett", href: "https://github.com/101arrowz/fflate", note: "Compression for archives and downloads.", license: { label: "MIT", href: thirdParty } },
     { name: "noble-hashes", by: "Paul Miller", href: "https://github.com/paulmillr/noble-hashes", note: "Checks downloaded files.", license: { label: "MIT", href: thirdParty } },
     { name: "YAML", by: "Eemeli Aro", href: "https://eemeli.org/yaml/", note: "Reads and writes transcripts.", license: { label: "ISC", href: thirdParty } },
-    { name: "Torph", by: "Lochie Axon", href: "https://torph.lochie.me", note: "Text morphing.", license: { label: "MIT", href: "/LICENSE-Torph.txt" } },
-    { name: "Wix Madefor", by: "The Wix Madefor Project Authors", href: "https://github.com/wix/wixmadefor", note: "Display and text font.", license: { label: "SIL Open Font License 1.1", href: "/LICENSE-Wix-Madefor.txt" } },
+    { name: "Torph", by: "Lochie Axon", href: "https://torph.lochie.me", note: "Text morphing.", license: { label: "MIT", href: withBase("/LICENSE-Torph.txt") } },
+    { name: "Wix Madefor", by: "The Wix Madefor Project Authors", href: "https://github.com/wix/wixmadefor", note: "Display and text font.", license: { label: "SIL Open Font License 1.1", href: withBase("/LICENSE-Wix-Madefor.txt") } },
     { name: "Logprob", by: "Standard Logits", href: "https://github.com/stdlogits/logprob", note: "The design language every Standard Logits surface is drawn in.", license: { label: "AGPL-3.0", href: thirdParty } },
   ];
   const creditGroups = [
@@ -256,7 +256,7 @@
         <h2 id="contribute-title">Want to help?</h2>
         <p>Report a bug, suggest a change or send a fix. If something broke, say how to make it happen again.</p>
       </div>
-      <a class="contribute-action" href="/contribute">Ways to contribute</a>
+      <a class="contribute-action" href={withBase("/contribute")}>Ways to contribute</a>
     </section>
   </main>
 

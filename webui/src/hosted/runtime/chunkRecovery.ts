@@ -1,3 +1,5 @@
+import { appRegistration } from "./serviceWorker";
+import { BASE_URL, withBase } from "../basePath";
 import { migrateLegacyStorageItem, removeLegacyStorageItem } from "../../lib/brandMigration";
 
 const RECOVERY_KEY = "drowse:chunk-recovery";
@@ -94,10 +96,10 @@ async function withTimeout<T>(task: Promise<T>, message: string): Promise<T> {
 
 async function clearAppShell(): Promise<void> {
   if ("serviceWorker" in navigator) {
-    const registration = await navigator.serviceWorker.getRegistration("/");
-    if (registration?.scope === new URL("/", location.href).href) {
+    const registration = await appRegistration();
+    if (registration?.scope === new URL(BASE_URL, location.href).href) {
       const workers = [registration.active, registration.waiting, registration.installing];
-      const script = new URL("/sw.js", location.href).href;
+      const script = new URL(withBase("/sw.js"), location.href).href;
       const owned = workers.some(worker => worker?.scriptURL === script);
       if (owned) await registration.unregister();
     }
@@ -105,7 +107,7 @@ async function clearAppShell(): Promise<void> {
   if (typeof caches === "undefined") return;
   for (const name of await caches.keys()) {
     // These are app code caches, never the model, chat, or artifact stores.
-    if (/^(?:drowse|saklas|polythetic)-hosted-(?:precache-v\d+-|(?:on-demand-assets|on-demand-wasm|landing-shader|tab-icons|sae-descriptions|fonts|pages)-v\d+$)/.test(name)) {
+    if (/^(?:drowse|saklas|polythetic)-hosted-(?:precache-v\d+-|(?:on-demand-assets|on-demand-wasm|landing-shader|tab-icons|sae-descriptions|fonts|pages|page-assets)-v\d+$)/.test(name)) {
       await caches.delete(name);
     }
   }
@@ -119,7 +121,7 @@ export async function reloadHostedApp(
   if (navigator.onLine === false) throw new Error("You’re offline. Reconnect, then reload Drowse.");
   recoveryStarted = true;
   try {
-    const checkUrl = new URL("/index.html", location.href);
+    const checkUrl = new URL(withBase("/index.html"), location.href);
     checkUrl.searchParams.set(RECOVERY_PARAM, String(Date.now()));
     let response: Response;
     try {

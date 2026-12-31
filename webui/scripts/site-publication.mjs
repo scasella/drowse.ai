@@ -1,3 +1,4 @@
+import { basePath, basePrefix, withBase } from "./base-path.mjs";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { guidePages, homeSummary, htmlGuidePaths, sitePages } from "./site-content.mjs";
@@ -12,44 +13,54 @@ export const publicPaths = ["/", ...htmlGuidePaths];
 /** Every indexable HTML page, in sitemap order. */
 export const sitemapPaths = [...publicPaths, ...sitePages.map(page => page.path)];
 /** Internal rewrite targets that must not be reachable as pages of their own. */
-export const hiddenPaths = ["/app-shell", "/app-shell.html"];
+export const hiddenPaths = [withBase("/app-shell"), withBase("/app-shell.html")];
+// Pages resolves /app to app.html. Cloudflare also needs its private rewrite target.
+export function shellAssets(shell) {
+  return new Map([["app-shell.html", shell], ["app.html", shell], [".nojekyll", ""]]);
+}
+
 const themeInitUrl = new URL("../public-hosted/theme-init.js", import.meta.url);
 
 /** The pre-paint theme script, inlined into hosted HTML, and its CSP source expression. */
 export async function themeInitScript() {
-  const source = (await readFile(themeInitUrl, "utf8")).trim();
+  const source = (await readFile(themeInitUrl, "utf8")).trim().replace('"/assets/"', JSON.stringify(withBase("/assets/")));
   return { source, cspSource: `'sha256-${createHash("sha256").update(source, "utf8").digest("base64")}'` };
 }
 const documentPaths = new Set(guidePages.map(page => page.path));
-const documentLink = href => documentPaths.has(href) ? markdownPath(href) : href;
+const documentLink = (href, site) => href.startsWith("/")
+  ? site + (documentPaths.has(href) ? markdownPath(href) : href)
+  : href;
 
 export function discoveryLinks(origin, path) {
-  const catalogLinks = origin ? `, <${origin}${agentCatalogPaths[0]}>; rel="ard"; type="application/json", <${origin}${agentCatalogPaths[1]}>; rel="ai-catalog"; type="application/json"` : "";
-  return `<${origin}/llms.txt>; rel="describedby", <${origin}/developers.md>; rel="service-doc", <${origin}/sitemap.xml>; rel="sitemap", <${origin}${markdownPath(path)}>; rel="alternate"; type="text/markdown", <${origin}${path}>; rel="canonical"${catalogLinks}`;
+  const site = origin + basePrefix();
+  const catalogLinks = origin ? `, <${site}${agentCatalogPaths[0]}>; rel="ard"; type="application/json", <${site}${agentCatalogPaths[1]}>; rel="ai-catalog"; type="application/json"` : "";
+  return `<${site}/llms.txt>; rel="describedby", <${site}/developers.md>; rel="service-doc", <${site}/sitemap.xml>; rel="sitemap", <${site}${markdownPath(path)}>; rel="alternate"; type="text/markdown", <${site}${path}>; rel="canonical"${catalogLinks}`;
 }
 
 export function discoveryTags(path = "/", origin = "") {
-  const catalogTags = origin ? `\n<link rel="ard" href="${agentCatalogPaths[0]}" type="application/json" />\n<link rel="ai-catalog" href="${agentCatalogPaths[1]}" type="application/json" />` : "";
-  const alternate = publicPaths.includes(path) ? `\n<link rel="alternate" href="${markdownPath(path)}" type="text/markdown" />` : "";
-  return `<link rel="describedby" href="/llms.txt" type="text/plain" />${alternate}\n<link rel="service-doc" href="/developers.md" />${catalogTags}`;
+  const catalogTags = origin ? `\n<link rel="ard" href="${withBase(agentCatalogPaths[0])}" type="application/json" />\n<link rel="ai-catalog" href="${withBase(agentCatalogPaths[1])}" type="application/json" />` : "";
+  const alternate = publicPaths.includes(path) ? `\n<link rel="alternate" href="${withBase(markdownPath(path))}" type="text/markdown" />` : "";
+  return `<link rel="describedby" href="${withBase("/llms.txt")}" type="text/plain" />${alternate}\n<link rel="service-doc" href="${withBase("/developers.md")}" />${catalogTags}`;
 }
 
 export function guideMarkdown(page, origin) {
-  const link = item => `- [${item.label}](${item.href.startsWith("/") ? origin : ""}${documentLink(item.href)})${item.description ? `: ${item.description}` : ""}`;
-  return `# ${page.heading}\n\n${page.intro}\n\nResource: ${origin}${markdownPath(page.path)}\n\n${page.sections.map(section => `## ${section.heading}\n\n${(section.paragraphs ?? []).join("\n\n")}${section.bullets ? `\n\n${section.bullets.map(text => `- ${text}`).join("\n")}` : ""}${section.code ? `\n\n\`\`\`\n${section.code}\n\`\`\`` : ""}${section.links ? `\n\n${section.links.map(link).join("\n")}` : ""}`).join("\n\n")}\n\n[Documentation index](${origin}/llms.txt) · [Open Drowse](${origin}/app) · [Source code](${sourceRepository})\n`;
+  const site = origin + basePrefix();
+  const link = item => `- [${item.label}](${documentLink(item.href, site)})${item.description ? `: ${item.description}` : ""}`;
+  return `# ${page.heading}\n\n${page.intro}\n\nResource: ${site}${markdownPath(page.path)}\n\n${page.sections.map(section => `## ${section.heading}\n\n${(section.paragraphs ?? []).join("\n\n")}${section.bullets ? `\n\n${section.bullets.map(text => `- ${text}`).join("\n")}` : ""}${section.code ? `\n\n\`\`\`\n${section.code}\n\`\`\`` : ""}${section.links ? `\n\n${section.links.map(link).join("\n")}` : ""}`).join("\n\n")}\n\n[Documentation index](${site}/llms.txt) · [Open Drowse](${site}/app) · [Source code](${sourceRepository})\n`;
 }
 
 export function publicationAssets(origin, { lastmod } = {}) {
-  const assets = agentResources(origin);
+  const site = origin + basePrefix();
+  const assets = agentResources(site);
   for (const page of guidePages) {
     assets.set(markdownPath(page.path).slice(1), guideMarkdown(page, origin));
   }
-  const overview = `# ${siteTitle}\n\n${siteDescription}\n\n${homeSummary.intro}\n\n${homeSummary.links.map(link => `- [${link.label}](${origin}${documentLink(link.href)}): ${link.description}`).join("\n")}\n\n[Open Drowse](${origin}/app) · [About and source](${origin}/about.md) · [Privacy and data storage](${origin}/privacy.md)\n`;
+  const overview = `# ${siteTitle}\n\n${siteDescription}\n\n${homeSummary.intro}\n\n${homeSummary.links.map(link => `- [${link.label}](${documentLink(link.href, site)}): ${link.description}`).join("\n")}\n\n[Open Drowse](${site}/app) · [About and source](${site}/about.md) · [Privacy and data storage](${site}/privacy.md)\n`;
   assets.set("index.md", overview);
-  assets.set("llms.txt", `# Drowse\n\n> ${homeSummary.intro}\n\nThe browser workbench runs supported models locally with WebGPU. Available instruments depend on the selected model and compatible packs.\n\n## Documentation\n\n- [Overview](${origin}/index.md): Product summary and entry points.\n${guidePages.map(page => `- [${page.heading}](${origin}${markdownPath(page.path)}): ${page.description}`).join("\n")}\n\n## Agent operation\n\n- [Drowse browser skill](${origin}/skills/drowse/SKILL.md): Operate the existing WebMCP tools in a supported browser.\n- [Source code](${sourceRepository}): Implementation, installation, issues and license.\n\n## Optional\n\n- [Combined documentation](${origin}/llms-full.txt): All public guides in one file.\n`);
+  assets.set("llms.txt", `# Drowse\n\n> ${homeSummary.intro}\n\nThe browser workbench runs supported models locally with WebGPU. Available instruments depend on the selected model and compatible packs.\n\n## Documentation\n\n- [Overview](${site}/index.md): Product summary and entry points.\n${guidePages.map(page => `- [${page.heading}](${site}${markdownPath(page.path)}): ${page.description}`).join("\n")}\n\n## Agent operation\n\n- [Drowse browser skill](${site}/skills/drowse/SKILL.md): Operate the existing WebMCP tools in a supported browser.\n- [Source code](${sourceRepository}): Implementation, installation, issues and license.\n\n## Optional\n\n- [Combined documentation](${site}/llms-full.txt): All public guides in one file.\n`);
   assets.set("llms-full.txt", `${overview}\n${guidePages.map(page => guideMarkdown(page, origin)).join("\n---\n\n")}`);
-  if (origin) assets.set("llms.txt", `${assets.get("llms.txt")}\n- [Agent resource catalog](${origin}${agentCatalogPaths[0]}): Machine-readable discovery for the browser-agent skill; not a remote inference endpoint.\n`);
-  if (origin) assets.set("sitemap.xml", `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${sitemapPaths.map(path => `  <url><loc>${escape(origin + path)}</loc>${lastmod ? `<lastmod>${escape(lastmod)}</lastmod>` : ""}</url>`).join("\n")}\n</urlset>\n`);
+  if (origin) assets.set("llms.txt", `${assets.get("llms.txt")}\n- [Agent resource catalog](${site}${agentCatalogPaths[0]}): Machine-readable discovery for the browser-agent skill; not a remote inference endpoint.\n`);
+  if (origin) assets.set("sitemap.xml", `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${sitemapPaths.map(path => `  <url><loc>${escape(site + path)}</loc>${lastmod ? `<lastmod>${escape(lastmod)}</lastmod>` : ""}</url>`).join("\n")}\n</urlset>\n`);
   return assets;
 }
 
@@ -80,19 +91,21 @@ export function siteWorkerSource(pages) {
 }
 
 export function sitePublication(origin, { lastmod } = {}) {
+  const site = origin + basePrefix();
   const assets = publicationAssets(origin, { lastmod });
   const pages = Object.fromEntries(publicPaths.flatMap(path => {
-    const value = { markdown: markdownPath(path), links: discoveryLinks(origin, path) };
+    const value = { markdown: withBase(markdownPath(path)), links: discoveryLinks(origin, path) };
     // Trailing-slash variants are 301 redirects in _redirects, so only the canonical path negotiates.
-    return [[path, value]];
+    return [[withBase(path), value]];
   }));
+  const base = basePath();
   const middleware = server => { server.middlewares.use((request, response, next) => {
     const path = new URL(request.url, "http://localhost").pathname;
     if (!["GET", "HEAD"].includes(request.method)) return next();
+    if (!path.startsWith(base)) return next();
     const page = pages[path];
     const wantsMarkdown = page && prefersMarkdown(request.headers.accept);
-    const key = wantsMarkdown ? page.markdown.slice(1) : path.replace(/^\//, "").replace(/\/$/, "");
-    const assetPath = key;
+    const assetPath = (wantsMarkdown ? page.markdown : path).slice(base.length).replace(/\/$/, "");
     if (page) { response.setHeader("Link", page.links); response.setHeader("Vary", "Accept"); }
     if (!assets.has(assetPath)) return next();
     response.setHeader("Content-Type", contentType(assetPath));
@@ -121,9 +134,9 @@ export function sitePublication(origin, { lastmod } = {}) {
         const canonicalPath = path === "/index.md" ? "/" : path.replace(/\.md$/, "");
         headers += `\n${path}\n  Content-Type: ${contentType(path)}\n  Access-Control-Allow-Origin: *\n`;
         if (fileName !== "index.md") headers += "  X-Robots-Tag: noindex, follow\n";
-        if (publicPaths.includes(canonicalPath)) headers += `  Link: <${origin}${canonicalPath}>; rel="canonical"\n`;
+        if (publicPaths.includes(canonicalPath)) headers += `  Link: <${site}${canonicalPath}>; rel="canonical"\n`;
       }
-      this.emitFile({ type: "asset", fileName: "_headers", source: headers });
+      this.emitFile({ type: "asset", fileName: "_headers", source: headers.replace(/^\//gm, base) });
     },
   };
 }

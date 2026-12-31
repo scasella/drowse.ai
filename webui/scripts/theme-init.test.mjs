@@ -17,7 +17,7 @@ const [hosted, logprob, index, theme, tokens] = await Promise.all([
 ]);
 
 const KEY = "drowse.theme";
-assert.ok(index.includes(`<script src="/theme-init.js" data-logprob-theme-key="${KEY}" data-logprob-theme-home="dark"></script>`), "index.html names the theme key and the look it opens in");
+assert.ok(index.includes(`<script src="%BASE_URL%theme-init.js" data-logprob-theme-key="${KEY}" data-logprob-theme-home="dark"></script>`), "index.html names the theme key and the look it opens in");
 assert.match(theme, new RegExp(`THEME_STORAGE_KEY = "${KEY.replace(".", "\\.")}"`), "createTheme keeps the theme under the same key");
 assert.match(theme, /home: "dark"/, "and opens in the same look");
 

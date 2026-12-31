@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { stripBase, withBase } from "../basePath";
   // The homepage, and the app over it from the moment somebody opens it: the one page becomes the other (../landing/crossing),
   // with no load in between. Anything that isn't a plain press opens /app as a page of its own, as a link does.
   import { onMount, tick, type Component } from "svelte";
@@ -27,9 +28,9 @@
     opening = true;
     let got: Parts;
     // (A tab from before a deploy asks for files that have gone since: the page is loaded, and brings its own.)
-    try { got = await load(); } catch { location.assign("/app"); return; }
+    try { got = await load(); } catch { location.assign(withBase("/app")); return; }
     const [{ default: Root }, { startHostedNetworkStateTracking }, { cross }] = got, down = scrollY;
-    history.pushState(null, "", "/app");
+    history.pushState(null, "", withBase("/app"));
     startHostedNetworkStateTracking();
     App = Root;
     await tick();
@@ -43,7 +44,7 @@
   /** Back to the homepage is a page of its own again: the app has a model in hand, and lets go of it as any page does that is left. */
   function back(event: PopStateEvent): void {
     // (And forward to the app, after the homepage has been loaded again, is not to one that is here.)
-    if (location.pathname !== (App ? "/" : "/app")) return;
+    if (stripBase(location.pathname) !== (App ? "/" : "/app")) return;
     event.stopImmediatePropagation();
     location.reload();
   }

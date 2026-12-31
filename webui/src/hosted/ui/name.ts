@@ -1,3 +1,4 @@
+import { BASE_URL } from "../basePath";
 // The site's name on its way between the two places it has: large on the homepage, and small in the corner of every other page.
 // It is one drawing of its letters all the way, so that there is never a second one, and nothing about it is set anew as it
 // grows or shrinks: a browser sets text to a step of its own at every size, and the letters would tremble. The page's own
@@ -81,7 +82,7 @@ export function homeward(event?: MouseEvent, mark: Element | null = (event?.curr
   event?.preventDefault();
   if (leaving) return;
   const from = mark && placeOf(mark), to = home(), page = document.getElementById("app");
-  if (reducedMotion() || !from || !to || !page) { location.assign("/"); return; }
+  if (reducedMotion() || !from || !to || !page) { location.assign(BASE_URL); return; }
   leaving = true;
   const name = new Name(), goes = page.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, easing: "ease-out", fill: "forwards" });
   name.stand(from);
@@ -92,7 +93,7 @@ export function homeward(event?: MouseEvent, mark: Element | null = (event?.curr
     gone += Math.min(40, Math.max(0, now - last)); last = now;
     const u = Math.min(1, gone / TAKES);
     name.stand(between(from, to, soft(u)));
-    if (u < 1) requestAnimationFrame(step); else if (!done) { done = true; location.assign("/"); }
+    if (u < 1) requestAnimationFrame(step); else if (!done) { done = true; location.assign(BASE_URL); }
   };
   requestAnimationFrame(step);
   // (The browser keeps the page as it was left, and may come back to it.)

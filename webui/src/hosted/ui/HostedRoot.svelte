@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { stripBase, withBase } from "../basePath";
   import { onDestroy, onMount, tick, type Component } from "svelte";
   import { IN, OUT, fadeIn, fadeOut, rise, startViewTransition } from "@stdlogits/logprob";
   import { keptMode } from "../../lib/appMode";
@@ -190,7 +191,7 @@
   function reloadToOnboarding(): void {
     if (disposed || reloading) return;
     reloading = true;
-    const url = new URL("/app", window.location.href);
+    const url = new URL(withBase("/app"), window.location.href);
     const currentUrl = new URL(window.location.href);
     if (currentUrl.searchParams.get("fixture") === "1") {
       url.searchParams.set("fixture", "1");
@@ -281,7 +282,7 @@
     if (disposed || reloading) return;
     const url = new URL(window.location.href);
     // (After a reload the browser still takes the homepage before it for a step of this page, which doesn't have it: it is loaded.)
-    if (url.pathname.replace(/\/+$/, "") !== "/app") { window.location.reload(); return; }
+    if (stripBase(url.pathname).replace(/\/+$/, "") !== "/app") { window.location.reload(); return; }
     if (entryView === "resolving") return;
     // A view of the app from before it was closed: there is nothing to show of it.
     if (!Workbench && stepOf(event.state)) { window.history.back(); return; }

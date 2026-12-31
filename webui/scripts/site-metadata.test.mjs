@@ -92,7 +92,7 @@ test("social preview and icon assets have the declared dimensions", async () => 
   const sizes = Array.from({ length: ico.readUInt16LE(4) }, (_, i) => ico[6 + i * 16] || 256);
   assert.ok(sizes.includes(16) && sizes.includes(32), `favicon.ico carries 16 and 32 px (has ${sizes.join(", ")})`);
   const index = await readFile("hosted/index.html", "utf8");
-  for (const link of ['<link rel="icon" href="/favicon.ico" sizes="32x32" />', '<link rel="icon" type="image/svg+xml" href="/favicon.svg" />', '<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />']) {
+  for (const link of ['<link rel="icon" href="%BASE_URL%favicon.ico" sizes="32x32" />', '<link rel="icon" type="image/svg+xml" href="%BASE_URL%favicon.svg" />', '<link rel="apple-touch-icon" href="%BASE_URL%icons/apple-touch-icon.png" />']) {
     assert.ok(index.includes(link), `hosted index links ${link}`);
   }
   await assert.rejects(readFile("public-hosted/icons/tab-home.png"), { code: "ENOENT" }, "tab icons are gone with tab identity");

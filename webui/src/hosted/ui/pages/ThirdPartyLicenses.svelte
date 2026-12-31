@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { withBase } from "../../basePath";
   import { Icon } from "@stdlogits/logprob";
   import SitePage from "./SitePage.svelte";
 
@@ -41,7 +42,7 @@
       {#if group.links.length}
         <ul>
           {#each group.links as link}
-            <li><a href={link.href} type="text/plain"><span>{link.label}</span><Icon name="right" /></a></li>
+            <li><a href={withBase(link.href)} type="text/plain"><span>{link.label}</span><Icon name="right" /></a></li>
           {/each}
         </ul>
       {/if}

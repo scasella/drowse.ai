@@ -1,3 +1,4 @@
+import { basePath, sourceRepositoryUrl, withBase } from "./base-path.mjs";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { releaseRobots } from "./agent-discovery.mjs";
@@ -19,13 +20,14 @@ const metadata = (name) => {
 const revision = metadata("drowse-source-revision");
 const canonical = /<link rel="canonical" href="(https:\/\/[^"\s]+\/)"/.exec(index)?.[1];
 if (!canonical) throw new Error("Set DROWSE_PUBLIC_ORIGIN to the public HTTPS origin before building a hosted release.");
+if (new URL(canonical).pathname !== basePath()) throw new Error("Incorrect hosted release base path");
 if (metadata("drowse-release-channel") !== "release") {
   throw new Error("hosted release output was not compiled in release mode");
 }
 if (!/^[0-9a-f]{40}$/.test(revision)) {
   throw new Error("hosted release output has no exact source revision");
 }
-if (metadata("drowse-source-url") !== `https://github.com/stdlogits/drowse.ai/tree/${revision}`) {
+if (metadata("drowse-source-url") !== `${sourceRepositoryUrl()}/tree/${revision}`) {
   throw new Error("hosted release source URL does not match its revision");
 }
 if (builtLicense !== sourceLicense) {
@@ -41,5 +43,5 @@ if (publicHeaders === headers) {
 if (/X-Robots-Tag:\s*noindex/i.test(publicHeaders.split(/\n\s*\n/)[0])) {
   throw new Error("hosted release output still contains a global noindex header");
 }
-await writeFile(headersPath, `${publicHeaders}\n/app\n  X-Robots-Tag: noindex, follow\n\n/app/*\n  X-Robots-Tag: noindex, follow\n`);
+await writeFile(headersPath, `${publicHeaders}\n${withBase("/app")}\n  X-Robots-Tag: noindex, follow\n\n${withBase("/app/*")}\n  X-Robots-Tag: noindex, follow\n`);
 await writeFile(resolve(root, "robots.txt"), releaseRobots(canonical));

@@ -1,13 +1,16 @@
 <script lang="ts">
+  import { withBase } from "../basePath";
   import { tips } from "@stdlogits/logprob";
   import SiteHeader from "./SiteHeader.svelte";
   import PageFooter from "./PageFooter.svelte";
   import RecordedTokenText from "./RecordedTokenText.svelte";
-  import { nextMessage, recording } from "./notFoundMessages";
 
   // Not found: one of the recorded replies a model gave when asked about a missing page, shown as
   // drowse shows a reply (each word selectable for its alternatives), then the two ways back.
-  const message = recording.messages[nextMessage()];
+  // Keep the recovery links available offline without precaching the recordings.
+  const reply = navigator.onLine === false ? null : import("./notFoundMessages")
+    .then(({ recording, nextMessage }) => recording.messages[nextMessage()])
+    .catch(() => null);
   $effect(() => { document.title = "Page not found · Drowse"; });
 </script>
 
@@ -17,13 +20,17 @@
   <main id="not-found-main" tabindex="-1">
     <section class="message-stage" aria-label="Page not found">
       <p class="code meta">Page not found</p>
-      <div class="message" data-message-id={message.id}>
-        <RecordedTokenText tokens={message.tokens} />
-      </div>
-      <p class="token-caption">Drowse shows what the model predicted for each word. Select a word to see the alternatives.</p>
+      {#await reply then message}
+        {#if message}
+          <div class="message" data-message-id={message.id}>
+            <RecordedTokenText tokens={message.tokens} />
+          </div>
+          <p class="token-caption">Drowse shows what the model predicted for each word. Select a word to see the alternatives.</p>
+        {/if}
+      {/await}
       <div class="recovery-actions">
-        <a class="primary-action" href="/">Back to home</a>
-        <a class="secondary-action" href="/app">Open drowse</a>
+        <a class="primary-action" href={withBase("/")}>Back to home</a>
+        <a class="secondary-action" href={withBase("/app")}>Open drowse</a>
       </div>
     </section>
   </main>

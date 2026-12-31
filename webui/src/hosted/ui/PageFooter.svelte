@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { BASE_PREFIX, repositoryUrl } from "../basePath";
   import { CONTACT_ADDRESS } from "../../lib/contact";
   import { Icon } from "@stdlogits/logprob";
 
@@ -8,11 +9,10 @@
   const releaseBuild = typeof __DROWSE_HOSTED_RELEASE__ !== "undefined" && __DROWSE_HOSTED_RELEASE__;
   const sourceRevision = typeof __DROWSE_SOURCE_REVISION__ === "string" ? __DROWSE_SOURCE_REVISION__ : "preview";
   // AGPL section 13 source offer: release builds link the exact revision they were built from.
-  const sourceUrl = typeof __DROWSE_SOURCE_URL__ === "string" ? __DROWSE_SOURCE_URL__ : "https://github.com/stdlogits/drowse.ai";
+  const sourceUrl = typeof __DROWSE_SOURCE_URL__ === "string" ? __DROWSE_SOURCE_URL__ : repositoryUrl;
   const version = typeof __DROWSE_VERSION__ === "string" ? __DROWSE_VERSION__ : "";
-  const repositoryUrl = "https://github.com/stdlogits/drowse.ai";
 
-  const site = $derived(hosted ? "" : "https://drowse.ai");
+  const site = $derived(hosted ? BASE_PREFIX : "https://drowse.ai");
   type FooterLink = { label: string; href: string; page?: Current; detail?: string; external?: boolean };
   const groups: { title: string; links: FooterLink[] }[] = $derived([
     { title: "Drowse", links: [

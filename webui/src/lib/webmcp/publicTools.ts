@@ -1,3 +1,4 @@
+import { repositoryUrl, withBase } from "../../hosted/basePath";
 import { CONTACT_ADDRESS, CONTACT_LIMITS, CONTACT_REASONS, contactTopics, validateContact, type ContactSource } from "../contact";
 import { contactDrafts, resetContact, submitContact } from "../stores/contact.svelte";
 import { setTheme } from "../theme";
@@ -17,7 +18,11 @@ export function createPublicTools(hostedSite: boolean): AppTool[] {
         description: "Drowse runs language models, shapes responses with activation steering, and inspects their internal representations through geometry, lens, and SAE instruments.",
         runtime: "Inference and saved data live in this browser.",
         examples: ["Speak like a pirate: use style instructions for a chat model.", "Compare activation interventions: discover compatible controls and compare matched branches.", "Base models: raw continuations use a text scaffold or compatible steering."],
-        links: { app: hostedSite ? "/app" : "/", documentation: "https://github.com/stdlogits/drowse.ai", contact: "https://drowse.ai/contact", credits: "https://drowse.ai/credits" },
+        links: {
+          app: withBase(hostedSite ? "/app" : "/"), documentation: repositoryUrl,
+          contact: hostedSite ? withBase("/contact") : "https://drowse.ai/contact",
+          credits: hostedSite ? withBase("/credits") : "https://drowse.ai/credits",
+        },
       }),
     }),
     tool({
@@ -33,7 +38,7 @@ export function createPublicTools(hostedSite: boolean): AppTool[] {
         }
         const paths: Record<string, string> = { home: "/", app: hostedSite ? "/app" : "/", models: "/app?choose=1", chats: "/app", contact: "/contact", credits: "/credits" };
         const local = hostedSite || destination === "app" || destination === "home";
-        const url = new URL(paths[destination], local ? window.location.origin : "https://drowse.ai").href;
+        const url = new URL(local ? withBase(paths[destination]) : paths[destination], local ? window.location.origin : "https://drowse.ai").href;
         if (page) await page.leave(url);
         else {
           if (context.runtime) await (await import("../stores/savedConversations.svelte")).flushConversationAutosave();

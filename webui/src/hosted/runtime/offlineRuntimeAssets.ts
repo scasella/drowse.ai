@@ -1,3 +1,4 @@
+import { BASE_URL, stripBase, withBase } from "../basePath";
 const CACHE_NAME = "drowse-hosted-on-demand-assets-v1";
 // The app code a loaded model runs on (the melatonin engine chunk and its wasm, the fitting worker
 // included), and drowse-core's wasm, which
@@ -8,14 +9,14 @@ const CODE_MIME = /^(?:text\/css|(?:text|application)\/javascript)\b/iu;
 const WASM_MIME = /^application\/wasm\b/iu;
 
 export async function cacheOfflineRuntimeAssets(): Promise<void> {
-  const response = await fetchAppFile("/runtime-assets.json");
+  const response = await fetchAppFile(withBase("/runtime-assets.json"));
   if (!response.ok) throw unavailable();
   const manifest: unknown = await response.json().catch(() => { throw unavailable(); });
   if (
     !manifest || typeof manifest !== "object" ||
     !("assets" in manifest) || !Array.isArray(manifest.assets) ||
     manifest.assets.length === 0 || manifest.assets.length > 32 ||
-    !manifest.assets.every(path => typeof path === "string" && MODULE_PATH.test(path))
+    !manifest.assets.every(path => typeof path === "string" && path.startsWith(BASE_URL) && MODULE_PATH.test(stripBase(path)))
   ) throw unavailable();
   const cache = await caches.open(CACHE_NAME);
   for (let offset = 0; offset < manifest.assets.length; offset += 3) {
