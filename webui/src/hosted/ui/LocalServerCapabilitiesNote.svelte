@@ -7,11 +7,11 @@
   <p>Run <code>drowse serve</code> from <a href="https://github.com/scasella/drowse" target="_blank" rel="noreferrer">Drowse for Python</a> with PyTorch or MLX to use these tools.</p>
   <dl>
     <dt>Adapter Lab · Phase 3</dt>
-    <dd>Apply PEFT LoRA .safetensors overlays without reloading, audit ΔW with exact QR-SVD and repair collisions.</dd>
+    <dd>Apply PEFT LoRA .safetensors overlays without reloading, audit ΔW with exact QR-SVD, measure nullspace leakage, repair collisions and shade Lens tokens.</dd>
     <dt>Memory &amp; State Surgery · Phase 4</dt>
-    <dd>Transplant pre-RoPE K/V and KV×Recurrence state, or use PyTorch RegisterSidecar.</dd>
-    <dt>Native Apple Silicon MLX / GT-KV &amp; Substrates · Phase 7</dt>
-    <dd>Run the local Metal MLXBackend, 4-bit GT-KV and experimental PyTorch substrates.</dd>
+    <dd>Transplant pre-RoPE K/V (PyTorch and MLX) and KV×Recurrence state (PyTorch), or attach the experimental PyTorch RegisterSidecar prototype.</dd>
+    <dt>Native Apple Silicon MLX &amp; Experimental Substrates · Phase 7</dt>
+    <dd>Run the local Metal MLXBackend (default bf16 KV recommended at ≥4K; experimental gt-kv-4bit storage policy) and experimental PyTorch substrates.</dd>
   </dl>
 </details>
 
