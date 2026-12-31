@@ -39,6 +39,53 @@ first and the translators after it, and are left to the browser's HTTP cache:
 worker. The page isn't in the navigation or the sitemap; eight presses on the site's
 name lead to it, and eight on the name in its own header lead back.
 
+## GitHub Pages & subpath deployment
+
+[The Pages workflow](../../.github/workflows/pages.yml) publishes `webui/dist-hosted`
+at [scasella.github.io/drowse.ai/](https://scasella.github.io/drowse.ai/). To check
+the same static build locally, run this from `webui/` after installing dependencies.
+
+```sh
+DROWSE_BASE_PATH=/drowse.ai/ \
+DROWSE_PUBLIC_ORIGIN=https://scasella.github.io \
+DROWSE_SOURCE_REPO=https://github.com/scasella/drowse.ai \
+VITE_DROWSE_ALLOW_NON_ISOLATED=1 npm run build:hosted:release
+```
+
+Keep the origin free of the deployment path. `scripts/base-path.mjs` normalizes
+`DROWSE_BASE_PATH` (default `/`) for Vite and generated links. `src/hosted/basePath.ts`
+applies the same prefix in the browser. `DROWSE_SOURCE_REPO` selects the repository
+for revision links.
+
+The build emits identical `app.html` and `app-shell.html` files plus an empty
+`.nojekyll`. GitHub Pages resolves `/drowse.ai/app` to `app.html`. Cloudflare uses
+`_redirects` to rewrite `/app` and `/app/` to `/app-shell` and runs `_worker.js`
+for content negotiation. GitHub Pages serves static files without those rules.
+
+### Isolation and the offline shell
+
+A single `sw.js` handles offline caching and cross-origin isolation. It imports
+`public-hosted/coi-sw-hook.js` before Workbox registers its routes. The hook adds
+COOP `same-origin` and COEP `require-corp` to in-scope document and worker responses
+outside `social/`, including cache hits. A final `NetworkOnly` route lets it wrap
+uncached deep links and worker requests too.
+
+On a secure page without isolation, `enableIsolation()` in
+`src/hosted/runtime/serviceWorker.ts` registers the worker at the site base and
+waits up to 30 seconds for control during a cold precache. Shift-Reload can bypass
+an already activated worker, so that case skips the wait. A waiting update stays
+with the app's update prompt. Once the worker controls the page, a still non-isolated
+tab reloads once, guarded by `drowse:coi-reloaded` in `sessionStorage`. If isolation
+remains unavailable, `VITE_DROWSE_ALLOW_NON_ISOLATED=1` makes the device check
+advisory for that issue. Without the flag, missing isolation blocks model work.
+
+`scripts/check-hosted-build.mjs` requires the precache to stay **< 2.235 MiB**.
+The shell caches the app route once, under `app`. Keep `OfflineVerifier.svelte`
+and `verifyWitnessBundle.ts` in `src/lib/witness/` precached so a browser witness
+can be checked offline without downloading a model. They accept JSON only.
+Adding `fflate` for local-server ZIP bundles would exceed the few KiB left.
+Offline setup caches the engine and runtime Wasm separately via `runtime-assets.json`.
+
 ## Search and agent discovery
 
 The homepage and the other public pages (`/about`,
@@ -66,11 +113,11 @@ and set `Vary: Accept`. Representation selection does not depend on user-agent
 identity. Do not introduce crawler-only keyword text or hide promotional copy
 in the landing page. See [Google's hidden-text and cloaking policies](https://developers.google.com/search/docs/essentials/spam-policies).
 
-Other requests use static Pages delivery. The contact worker remains separate.
+Other Cloudflare requests use static Pages delivery. The contact worker remains separate.
 The `/app` rewrite uses `app-shell.html`, and the service worker's navigation
 fallback is restricted to `/app`. Machine resources
 and missing URLs retain their own responses. Deploy both generated worker
-files with the static output.
+files with the Cloudflare static output.
 
 Run `npm run test:metadata` for landing, schema, machine-resource indexing,
 skill-integrity, and negotiation contracts. After a release, run:

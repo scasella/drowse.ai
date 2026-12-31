@@ -57,6 +57,42 @@ Compact job records and mutation receipts survive reloads in the same tab using 
 
 The `files` group supports chunked binary transfer: begin with a declared size and optional SHA-256, write base64 chunks at exact byte offsets, and finish to validate the file. Pass its `file_id` to a supported chat-backup, background-image or hosted `.drowse` import. Uploading alone changes none of those resources. File handles remain page-local, with a 1 GiB aggregate budget; each import retains its existing format and size restrictions. Identical chunk retries are accepted and conflicting bytes are rejected. Exported archive handles support chunk reads or normal downloads.
 
+The adapter enforces a **2 MiB serialized input cap** on each action, including
+the action dispatched by `drowse_run_action`. It checks the canonical JSON string's
+JavaScript `.length` (at most 2,097,152 UTF-16 code units). Base64 counts toward
+that limit. Use chunked uploads where the action accepts a `file_id`.
+
+### Research tools
+
+| Group | Workflow |
+|---|---|
+| `witness` | Run `drowse_run_envelope`, `drowse_run_null_test` or `drowse_run_xray`. Pass the returned `result_id` to `drowse_witness_seal`, or omit it to seal the active Loom path. Keep the returned `bundle_sha256`. |
+| `artifacts` | `drowse_compile_probe` fits a scanner and coordinate rule from `texts` and a `probe` or `selector`. `drowse_export_anchors` returns a base64 v2 `.drowse` archive. `drowse_platonic_transfer` scores held-out anchors from an installed pack (`name`) or `archive_base64`. |
+| `analysis` | Call `drowse_backfill_probe` directly to update saved readings on recent turns. `drowse_probe_divergence` finds spans where token confidence and probe readings disagree. |
+| `instruments` | `drowse_export_circuit` captures a unit signature on `probe_prompts`. `drowse_transfer_circuit` matches it on the loaded model and tests joint ablation against random circuits on distinct `contrast_items`. |
+
+In `chat`, `drowse_start_generation` accepts up to 16 `reflexes` for a single
+generated reply (`n: 1`). Each rule needs a `kind`. `anti_collapse` can stop on
+repetition or low entropy, or apply a temperature pulse (`action: "pulse"`).
+`verify_pause` and `branch_on_doubt` require a geometry `probe` and trigger
+on a low reading or excessive divergence. The latter can fork alternatives.
+
+### Read-only witness audits
+
+Call `drowse_witness_open_audit` with either a sealed `bundle_sha256` or the current
+`workspace_revision`. Success locks this tab's agent tools to that audit until reload
+and clears earlier result handles. `adapter.ts` permits only these six tools.
+
+- `drowse_witness_verify` checks the recorded evidence, `drowse_witness_replay`
+  compares live results on the matching model, and `drowse_witness_sign` returns
+  a detached verdict. Pass the same bearer `audit_id` to each.
+- `drowse_list_actions`, `drowse_read_result` and `drowse_select_tool_group` remain
+  available. Select `witness` and call the audit tools directly. The lock blocks
+  `drowse_run_action` and `drowse_get_state` too.
+
+Keep the ticket in memory. The adapter excludes the entire `witness` group from
+durable mutation receipts, keeping `audit_id` out of `sessionStorage`.
+
 ## Choosing controls
 
 For “speak like a pirate,” read the current chat instructions, preserve their content, append a concise style instruction using `drowse_set_system_prompt`, and request a sample with `drowse_start_generation`. Inspect the result. This saves a configuration, not a trained model.
@@ -73,9 +109,11 @@ The control reference and UI help share `parameterHelp.ts`; `controls.ts` adds a
 
 - `lib/webmcp/loader.ts`, `script.ts`, `vectors.ts`: `window.drowse`, and starting the tools when a script or the browser first asks for them.
 - `lib/webmcp/adapter.ts`: native registration, schema validation, revision checks, idempotency and bounded output.
-- `lib/webmcp/index.ts`: page/workspace lifetimes and group discovery. Registrations change with model/capability identity, not token or slider updates.
+- `lib/webmcp/index.ts` manages page and workspace lifetimes and 17 selectable tool groups. Public tools are available across groups subject to the audit lock.
 - `workspaceTools.ts`, `workspaceController.ts`, `homeTools.ts`, `uiTools.ts`: shared UI actions, actual drafts/selections, navigation, saved libraries, appearance, role/cast configuration and diagnostics. The interface group controls visible Loom search/filter/sort/pin/camera, token cursor and replay recipe, and analysis displays. The authoring group reads/edits mounted form drafts through validated shared controllers.
-- `serviceTools.ts`: typed adapters to the seven runtime service families. `catalogue.ts` exhaustively classifies all 24 drawers and all 82 runtime methods; interface families include public pages, onboarding and lifecycle controls.
+- `serviceTools.ts` assembles 80 typed service tools, including probe compilation, analysis and cross-model transfer.
+- `witnessTools.ts` supplies the eight `witness` group tools across the `verify` and `witness` services. Counterbalanced protocols run through the template lab.
+- `catalogue.ts` classifies all 98 methods across 11 runtime service families, all 24 drawers in `src/drawers/index.ts` and 33 interface families. These include internal operations and UI interactions alongside callable tools.
 - `generation.ts`, `generationReceipt.ts`, `jobs.ts`, `requests.ts`: frozen queue admission, sibling/comparison completion, durable tab-local receipts, cancellation and interruption. A request carries an optional `request_id` and `system_prompt`, and ends with a `request_complete` message. Finalized recipes retain prompt provenance for replay.
 - `files.ts`: validated chunk transfers and downloadable artifacts.
 - `publicTools.ts`, `hostedTools.ts`, `lifecycle.ts`: contact drafts/delivery, route/update handoffs, model and pack downloads, storage and tab ownership.

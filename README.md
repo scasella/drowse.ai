@@ -96,6 +96,32 @@ Chat models render their own chat template as turns, with collapsible thinking,
 role labels the template supports, and a cast that assigns steering to roles. Base
 models continue one raw buffer.
 
+#### Research workflows
+
+- **Check steering strength.** Open a steering chip (`TermEditor`) and select
+  **Scan safe α** to test that term alone. The stability range applies to the
+  prompts in the scan.
+- **Inspect a geometry probe** (`ProbeInspectorDrawer`). **Behavioral test**
+  compares the shift in preference between two answers against 99 matched nulls
+  (random directions). **Backfill thread** adds readings to earlier turns.
+  **Confabulation Divergence** flags confident tokens with low probe scores. It assumes higher
+  scores mean more confidence and cannot establish factual accuracy.
+- **Artifacts → Templates** (`TemplateLabDrawer`). Select **Crossed S4** to vary
+  rule order and destinations, or **Multi-Foil** to rotate conflicting answers.
+- **Model → Runtime** (`LocalRuntimeDrawer`). Choose **Run 7-Point Model X-Ray**,
+  then **Download Witness Bundle JSON**. Review the prompts, outputs and steering
+  programs before sharing. The **Zero-DL Offline Witness Verifier** checks the
+  recorded evidence without model weights. With the same model loaded, choose
+  **Re-run on my GPU** to compare live X-Ray results with the saved ones.
+- **Artifacts → Compile**. Use **Compile a probe** to fit a text scanner from
+  examples, inspect held-out agreement and download Python or JavaScript source.
+- **Artifacts → Packs** (`ManifoldPacksDrawer`). Choose **Export with anchors**
+  for a fitted pack to create a v2 `.drowse` file. On another model, under
+  **Portable anchors**, choose **Transport to current model** to measure agreement
+  on held-out prompts.
+- **Units → Export / Transfer circuit**. Export a signature of heads or OV neurons,
+  then test matched units on another model with a separate set of contrasts.
+
 ## Concepts, subspaces, and manifolds
 
 Drowse stores a concept as one kind of artifact, a **manifold**:
@@ -314,6 +340,7 @@ connected with one command: see [the guide](webui/docs/webmcp.md).
 
 | Path | What it holds |
 | --- | --- |
+| `.github/workflows/pages.yml` | Builds and publishes this fork to [GitHub Pages](https://scasella.github.io/drowse.ai/) on pushes to `main` or manual dispatch. |
 | `webui/` | The dashboard (`src/App.svelte`, `src/lib/`, `src/panels/`, `src/drawers/`), the hosted shell and browser runtime (`src/hosted/`, `hosted/`), static assets (`public-hosted/`), build, release and test scripts (`scripts/`), Playwright specs (`e2e/`) and the `/api/contact` Worker (`contact-worker/`). |
 | `crates/` | drowse-core, the steering grammar, composition, reads, prompt rendering and fit math in Rust, and its WebAssembly build (`drowse-core-wasm`, committed in `dist/`). |
 | `browser-runtime/` | The runtime lock, the model catalog the app ships, and the tools that convert models and build their packs. |
@@ -325,17 +352,17 @@ release, and [CONTRIBUTING.md](CONTRIBUTING.md) says how to set up, test and sen
 change. In short, with Node 24:
 
 ```bash
-git clone https://github.com/stdlogits/drowse.ai
+git clone https://github.com/scasella/drowse.ai
 cd drowse.ai
 npm ci
 cd webui
 npm run dev:hosted
 ```
 
-The repository builds and verifies static output; Cloudflare credentials, Pages
-projects, DNS and publication stay outside it. See
-[browser-runtime/README.md](browser-runtime/README.md#cloudflare-pages-deployment) and
-[webui/hosted/README.md](webui/hosted/README.md).
+Static builds use `DROWSE_BASE_PATH` (default `/`) for the deployment path. This
+fork uses `/drowse.ai/`. See the [hosted build guide](webui/hosted/README.md)
+for subpath settings and the [Cloudflare Pages guide](browser-runtime/README.md#cloudflare-pages-deployment)
+for upstream deployment.
 
 ## Research lineage and credits
 
@@ -367,6 +394,22 @@ Drowse began as a Python package with its own server and command line. That edit
 retired. This repository took over the dashboard and drowse-core, with their history,
 after its last release (6.2.1). Where the browser follows that edition's behaviour, the
 notes and comments here call it "native".
+
+### Browser vs. local server
+
+This fork runs Phases 1, 2, 5 and 6 in the browser. For the server-only tools,
+run `drowse serve` from the active [scasella/drowse](https://github.com/scasella/drowse)
+Python fork with PyTorch or MLX.
+
+| Phase | WebGPU browser | Requires the local server |
+|---|---|---|
+| 1 | Steering stability, matched null tests and counterbalanced templates | — |
+| 2 | Model X-Ray, JSON witness export, offline verification and live replay | ZIP witness bundles |
+| 3 | — | Adapter Lab for LoRA overlays, audits and repairs |
+| 4 | — | Memory and state surgery, including pre-RoPE K/V (both backends), KV×Recurrence and experimental `RegisterSidecar` (PyTorch) |
+| 5 | Probe compiler, backfill, divergence and generation reflexes | — |
+| 6 | Portable anchors and cross-model circuit transfer | — |
+| 7 | — | Native Apple Silicon MLX and experimental PyTorch substrates |
 
 ## Contact, issues, and security
 

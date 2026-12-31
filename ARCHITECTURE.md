@@ -29,6 +29,8 @@ are exactly the ones the next steered forward needs.
 | Hosted shell | `webui/hosted`, `webui/src/hosted/ui` | Landing, model picker, storage, downloads, pages |
 | Runtime | `webui/src/hosted/runtime` | The worker, sessions, loom, packs, instruments |
 | Engine host | `webui/src/hosted/runtime/melatonin` | Loading, decode, sampling, steering and reads on melatonin |
+| Browser research | `webui/src/hosted/runtime/melatonin/` | Verification, X-Ray, witness capture and replay, the probe compiler, reflexes and cross-model transfer (§10) |
+| Witness checks | `webui/src/lib/witness/` | Shared metric reductions and the Zero-DL Offline Witness Verifier |
 | Units | `webui/src/hosted/runtime/units` | Unit reads, anatomy and activity |
 | Fitting | `webui/src/hosted/fitting` | Capture spool, the fitting worker, archives |
 | drowse-core | `crates/drowse-core` | Grammar, composition, programs, reads, prompts, fit math |
@@ -43,7 +45,36 @@ stand in for a loaded model; the few panels that belong to the hosted shell come
 download, storage and the model's life cycle. The runtime runs in a dedicated worker, and
 fitting in another with drowse-core's WebAssembly, so large tensors never cross the UI thread.
 
-Hosted authoring covers manifold and template math only. SAE training and lens fitting are
+`DROWSE_BASE_PATH` defaults to `/`. `webui/scripts/base-path.mjs` normalizes it for Vite
+and the generated pages. `webui/src/hosted/basePath.ts` uses Vite's `BASE_URL` to add
+the prefix to links and assets (`withBase`) and remove it for routing (`stripBase`).
+The [GitHub Pages workflow](.github/workflows/pages.yml) builds under `/drowse.ai/`.
+It serves `app.html` at the app route and ships an empty `.nojekyll`. Cloudflare's
+`_redirects` rewrites `/app` and `/app/` to `/app-shell`. Both HTML files contain the
+same shell, precached once under `app` relative to the worker scope.
+
+One service worker handles offline use and cross-origin isolation. Under `webui/`,
+`vite.hosted.config.ts` configures the worker to import `public-hosted/coi-sw-hook.js`
+before Workbox registers its routes. The hook wraps
+`respondWith` for in-scope navigations, documents and workers outside `social/`, setting
+COOP `same-origin` and COEP `require-corp` on cached and network responses. A final
+`NetworkOnly` route covers matching requests that missed the other routes.
+
+On a secure, non-isolated page, `enableIsolation()` in `webui/src/hosted/runtime/serviceWorker.ts`
+registers `sw.js` at the base path. It waits up to 30 seconds for control during a cold
+precache, skipping the wait if Shift-Reload bypassed an already active worker. Once
+controlled, a still non-isolated tab reloads at most once (`drowse:coi-reloaded` in
+`sessionStorage`). The Pages build sets `VITE_DROWSE_ALLOW_NON_ISOLATED=1` to make
+missing isolation advisory. The secure context and WebGPU checks still apply.
+
+`webui/scripts/check-hosted-build.mjs` enforces a precache **< 2.235 MiB**, entry
+**< 10 KiB**, `LandingRoot` **< 50 KiB** and `browser.worker` **< 560 KiB** excluding
+the serialized catalog. The engine chunk is capped at 8 MiB inclusive. The verifier
+stays in the precache. Offline setup uses `runtime-assets.json` for on-demand assets
+including `melatoninBackend`, `drowse-melatonin` and both runtime Wasm files.
+
+Hosted authoring covers manifolds, templates and probe compilation (§10).
+SAE training and lens fitting are
 release work (`browser-runtime/README.md`): the app neither imports them nor has a message for
 them. It downloads, checks and activates packs built ahead of time.
 
@@ -410,7 +441,63 @@ and `simple/circuitMap.ts` place everything on it without a component or a store
 by themselves; `loom/camera.ts` turns one position and zoom into the CSS transform for the text and the
 matrix for the streams.
 
-## 10. Known boundaries
+## 10. Browser research suite & local-server boundary
+
+The dashboard calls the `verify`, `witness`, `compiler` and `platonic` services through
+`RuntimeClient`. Their model work runs in `webui/src/hosted/runtime/melatonin/`.
+`researchCapture.ts` reads residuals at selected positions and layers, and
+`researchMath.ts` supplies the matrix, ranking and sampling routines.
+
+- **Phase 1 · Verification.** `browserVerify.ts` sweeps steering strength, comparing
+  predictions on the same token IDs in separate KV sessions. It tests a direction
+  against matched random directions and scores counterbalanced template panels
+  (Crossed S4 and Multi-Foil). The panels and steering programs feed the witness.
+- **Phase 2 · Model X-Ray and Witness.** `browserXray.ts` records a receipt per
+  diagnostic in the seven-point scan. `browserWitness.ts` seals a captured experiment
+  or the active Loom path, binds an audit ticket to the snapshot and can sign a detached
+  verdict. Live GPU replay requires the same loaded-model fingerprint and compares
+  new receipts with the originals. X-Ray can replay from an uploaded bundle. Custom
+  generations need saved plans, and other protocols need the original session's request.
+- **Phase 5 · Probe compiler and reflexes.** `browserCompiler.ts` distills a geometry
+  probe into a text scanner and a rule over whitened coordinates. It reports held-out
+  agreement and emits JavaScript and Python scanners (`scanner.py` supplies the Python
+  source). `browserReflex.ts` backfills Loom readings, measures divergence between
+  token confidence and probe scores, and evaluates per-reply rules. `melatoninGeneration.ts`
+  applies them during decode to stop, pulse the temperature or branch on doubt.
+- **Phase 6 · Platonic and circuit transfer.** `browserPlatonic.ts` exports projections
+  on shared prompts (defaults in `anchorPrompts.json`). In `webui/src/hosted/artifacts/`,
+  `builder.ts` writes `.drowse` v2 when anchors are present and `drowseArchive.ts` validates
+  and decodes them. Transfer aligns layers by relative depth, fits on training prompts
+  and scores held-out correlation against controls. It returns a report without installing
+  a variant. Circuit transfer matches heads and OV neurons by depth and response profile,
+  then tests joint ablation against random circuits on separate contrasts.
+
+### Witness files and offline verification
+
+The browser exports `<digest>.drowse-witness.json`, a JSON object with `bundle_sha256`
+and a `files` map of names to strings. It contains `manifest.json`, `program.json`,
+`receipts.jsonl`, `split_lockbox.json`, `claims.json` and any additional programs.
+The local server's ZIP bundles require its own tooling. In `webui/src/lib/witness/`,
+`OfflineVerifier.svelte` accepts JSON files up to 128 MiB. `verifyWitnessBundle.ts`
+checks the digest, inventory, split isolation and claims using the same `metrics.ts`
+reductions as the live runs. This checks the recorded evidence without downloading
+weights. Only live replay runs the model again.
+
+### WebGPU browser vs. local Python server
+
+`webui/src/hosted/ui/LocalServerCapabilitiesNote.svelte` directs users to run
+`drowse serve` from [scasella/drowse](https://github.com/scasella/drowse) for the
+server-only phases. That companion fork is separate from the retired 6.2.1 reference.
+
+| Research area | WebGPU browser | Requires the local Python server |
+|---|---|---|
+| Verification and evidence | Phases 1–2 · verification, X-Ray, JSON witnesses and GPU replay | ZIP witness tooling |
+| Adapters | — | Phase 3 · Adapter Lab, PEFT LoRA overlays, exact QR-SVD audits of ΔW, nullspace leakage checks, collision repair and Lens token shading |
+| Memory and state surgery | — | Phase 4 · pre-RoPE K/V transplant (PyTorch and MLX), KV×Recurrence and experimental `RegisterSidecar` (PyTorch) |
+| Probes and transfer | Phases 5–6 · compiler, reflexes, portable anchors and circuit transfer | — |
+| Native backends | — | Phase 7 · Apple Silicon MLX on Metal and experimental PyTorch substrates |
+
+## 11. Known boundaries
 
 - Token anatomy needs a lens pack and the core pack's neutral statistics; unit activity, probes and
   steering need only the core pack. A core pack without those statistics refuses every unit call
@@ -432,10 +519,20 @@ matrix for the streams.
   holds what each model was measured to stand, trait by trait and for words. A model without a
   measurement takes the lowest values of the others.
 
-## 11. Change map
+## 12. Change map
 
 Change the narrowest owner first:
 
+- **Verification and Witness** — `browserVerify.ts`, `browserXray.ts` and `browserWitness.ts`
+  in §10. Change shared reductions in `webui/src/lib/witness/metrics.ts` and check live and offline results together.
+- **Probe compiler and reflexes** — `browserCompiler.ts` and `scanner.py` for scanner output,
+  `browserReflex.ts` and `melatoninGeneration.ts` for token decisions.
+- **Platonic and circuit transfer** — `browserPlatonic.ts` and `anchorPrompts.json`, then
+  `webui/src/hosted/artifacts/{builder,drowseArchive}.ts` for the archive format.
+- **Base path and Pages isolation (COI)** — under `webui/`, start with `scripts/base-path.mjs`,
+  `src/hosted/basePath.ts` and `scripts/site-publication.mjs` for routing, `vite.hosted.config.ts`,
+  `public-hosted/coi-sw-hook.js` and `src/hosted/runtime/serviceWorker.ts` for isolation.
+  Check `.github/workflows/pages.yml` and both release builds.
 - **Steering syntax**: `crates/drowse-core/src/grammar` and its tests, then the composer, then
   the chips and the docs. Rebuild the core's `dist/`.
 - **Fit math**: `crates/drowse-core/src/fit` and its hash fixtures. A change to fitted results

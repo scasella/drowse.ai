@@ -5,7 +5,9 @@
 The source of [drowse.ai](https://drowse.ai): an interpretability workbench that runs
 inference, steering, probes, SAE features, the R and S lenses and unit reads on the
 device through WebGPU, plus the landing and content pages and the `/api/contact`
-Worker. (The Neuron Lens explorer that lived at `/neuron-lens` is now its own site,
+Worker. Upstream publishes to Cloudflare Pages. This fork (`scasella/drowse.ai`) also
+deploys to [GitHub Pages](https://scasella.github.io/drowse.ai/).
+(The Neuron Lens explorer that lived at `/neuron-lens` is now its own site,
 `stdlogits/neuron-lens.com`; the `_redirects` lines for `/neuron-lens*` and `/neurons*` keep its
 old links working, query strings included.)
 
@@ -20,6 +22,9 @@ release 6.2.1), and its repository is not a dependency of anything here. The das
 drowse-core came over with their history, so `git log` and `git blame` reach back through it;
 commits brought from there cite its pull requests as `drowse#N`. In code and docs, "native"
 means that edition's behaviour, which the browser runtime was written to match.
+The active companion fork [scasella/drowse](https://github.com/scasella/drowse) runs
+a separate local Python server (`drowse serve`) with PyTorch or MLX. The hosted app runs
+independently. Keep server-only features in that fork (see `ARCHITECTURE.md` §10).
 
 `ARCHITECTURE.md` explains the design, the runtime seam first of all. `README.md` says what
 Drowse does, and the site's guides link to its headings (`webui/scripts/site-content.mjs`), so
@@ -40,6 +45,15 @@ renaming one breaks a link; `npm run test:metadata` catches it.
   - `hosted/` — Vite root (`index.html`, `main.ts`, shell controller).
   - `src/hosted/` — the shell's UI, the browser runtime (`runtime/`, on melatonin in
     `runtime/melatonin/`), the artifact store (`artifacts/`) and fitting (`fitting/`).
+  - `src/hosted/runtime/melatonin/` — research experiments in `browserVerify.ts`,
+    `browserWitness.ts` and `browserXray.ts`, probe compilation and reflexes in
+    `browserCompiler.ts`, `scanner.py` and `browserReflex.ts`, cross-model transfer in
+    `browserPlatonic.ts` with `anchorPrompts.json`. `researchCapture.ts` and
+    `researchMath.ts` supply residual captures and numerical routines.
+  - `src/lib/witness/` — shared reductions (`metrics.ts`), offline bundle checks
+    (`verifyWitnessBundle.ts`) and the file picker (`OfflineVerifier.svelte`).
+  - `scripts/base-path.mjs` and `src/hosted/basePath.ts` — build and browser paths.
+    `public-hosted/coi-sw-hook.js` adds isolation headers in the Workbox service worker.
   - `src/hosted/daughter/` — the page at `/daughter`: Daughter's own engine, its translators,
     the loom and the rest of its UI. It shares the theme with the site and otherwise stands
     alone (see `ARCHITECTURE.md`). `scripts/daughter/README.md` says how its data files are
@@ -49,6 +63,7 @@ renaming one breaks a link; `npm run test:metadata` catches it.
   - `scripts/` — unit tests, release and catalog tooling.
   - `e2e/` — Playwright specs against the hosted dev and preview servers.
   - `contact-worker/` — separate Cloudflare Worker with its own package.
+- `.github/workflows/pages.yml` — this fork's GitHub Pages build and deployment.
 - `crates/` — drowse-core in Rust and its WebAssembly build (below).
 - `browser-runtime/` — the runtime lock and the catalog the app ships, the f16
   artifact converter, the q4 oracle (`mlc_q4_torch.py`), the lens fit and the pack
@@ -109,10 +124,37 @@ core is the reference: where the browser disagrees with it, the browser changes.
   that imports it. Weights, activations and logits stay out of the repository: they are large,
   and the tools make them again.
 
+## Hosted bundle & precache budgets (`webui/scripts/check-hosted-build.mjs`)
+
+Check the byte counts printed by both release builds. The service worker (SW) precache
+must stay **< 2.235 MiB**, with only about 3.8–5.3 KiB to spare. The entry chunk must
+stay **< 10 KiB**, `LandingRoot` **< 50 KiB** and `browser.worker` **< 560 KiB**
+after subtracting the serialized catalog.
+
+- Never add heavy dependencies or large blocks of prose to precached UI, especially
+  `LocalRuntimeDrawer`, `TemplateLabDrawer`, `ManifoldPacksDrawer` and `HostedRoot`.
+- Keep `OfflineVerifier.svelte` and `verifyWitnessBundle.ts` precached and JSON-only.
+  Importing `fflate` for server ZIP bundles would spend the remaining headroom.
+- Keep `melatoninBackend`, `drowse-melatonin` and the melatonin and drowse-core Wasm
+  assets out of the precache. Offline setup caches them via `runtime-assets.json`.
+
 ## Release
 
-Release builds record this repository's exact HEAD as the source revision
-(`drowse-source-url` points at `stdlogits/drowse.ai/tree/<sha>`). `./deploy.sh`
+Release builds record HEAD in `drowse-source-url` under the configured repository
+(default `stdlogits/drowse.ai/tree/<sha>`).
+
+**GitHub Pages.** On pushes to `main` or manual dispatch, `.github/workflows/pages.yml`
+runs `npm run build:hosted:release` in `webui/` and deploys `webui/dist-hosted` with
+the following build settings.
+
+```sh
+DROWSE_BASE_PATH=/drowse.ai/
+DROWSE_PUBLIC_ORIGIN=https://scasella.github.io
+DROWSE_SOURCE_REPO=https://github.com/scasella/drowse.ai
+VITE_DROWSE_ALLOW_NON_ISOLATED=1
+```
+
+**Upstream Cloudflare Pages.** `./deploy.sh`
 checks for a clean HEAD pushed to `main`, reinstalls exactly the pinned packages with `npm ci` (its clean-tree check cannot see
 `node_modules`), and builds the release (`build:hosted:release`: the lock and catalog check,
 the build and its output checks), uploads `webui/dist-hosted` to the `drowse-web` Pages project
@@ -121,6 +163,9 @@ account is a9's; `wrangler login` reaches it. Publishing models, packs and a
 catalog is `browser-runtime/README.md#release`.
 
 ## Commands
+
+In `webui/`, `npm run test:entry` includes `scripts/base-path-pages.test.mjs` and
+`npm run test:runtime` includes `scripts/browser-{verify,witness,compiler-reflex,platonic}.test.mjs`.
 
 ```bash
 npm ci
