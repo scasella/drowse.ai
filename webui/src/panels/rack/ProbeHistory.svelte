@@ -25,8 +25,6 @@
         await refreshLoomTree(true);
         message = `${reply.tokens_updated} tokens updated`;
         if (reply.skipped.length) message += ` · ${reply.skipped.length} skipped`;
-        const mismatches = Object.values(reply.skip_reasons).filter(reason => reason === "adapter_mismatch").length;
-        if (mismatches) message += ` (${mismatches} with missing or changed adapters)`;
       }
       const data = await service.divergence({ node_id: node, probe_name: probe });
       result = { node, name: probe, data };

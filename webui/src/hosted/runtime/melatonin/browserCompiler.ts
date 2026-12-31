@@ -1,3 +1,8 @@
+/**
+ * Distill a fitted probe into lexical and subspace rules using drowse's seeded split.
+ * Only training documents select the domain and weights. Release the teacher after
+ * capture and retain just scores and coordinates for fitting and held-out evaluation.
+ */
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import type { RuntimeCompilerService } from "../../../lib/runtime/contracts";
@@ -11,7 +16,7 @@ import python from "./scanner.py?raw";
 type Request = Parameters<RuntimeCompilerService["distill"]>[0];
 type Row = Record<string, number>;
 
-// Self-contained so the shipped scanner uses the very function that trained the rule.
+// Keep this free of module bindings. Standalone scanner.mjs embeds features.toString() without its closure.
 export function features(text: string, domain: string): Record<string,number> {
   const words = text.match(/[a-zA-Z_][a-zA-Z_0-9]*/g) ?? [], n = words.length;
   const lines = text.split("\n"), counts = new Map<string, number>();
@@ -149,7 +154,7 @@ function fit(rows: Row[], y: number[], cap: number) {
       }
       const gcv = dot(errors,errors)/(n-1-df)**2;
       if (gcv < local) { local = gcv; residual = errors; }
-      if (gcv >= best) continue;
+      if (!Number.isFinite(gcv) || gcv >= best) continue;
       best = gcv;
       bias = finite(mean(y)-dot(w,chosen.map(c => c.mu)));
       weights = Object.fromEntries(chosen.map((c,i) => [c.key,finite(w[i])]));

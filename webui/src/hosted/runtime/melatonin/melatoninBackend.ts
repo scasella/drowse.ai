@@ -300,7 +300,7 @@ export class MelatoninBackend implements BrowserModelBackend {
             case "compiler.divergence": return divergence(loom,body as Parameters<typeof divergence>[1],options as string);
             case "platonic.exportAnchors": return await exportAnchors(ctx,body as Parameters<typeof exportAnchors>[1],this.options.installedArchive);
             case "platonic.transfer": return await transfer(ctx,body as Parameters<typeof transfer>[1],
-              name => this.options.installedArchive!(name,signal));
+              this.options.installedArchive ? name => this.options.installedArchive!(name, signal) : undefined);
             case "platonic.exportCircuit":
             case "platonic.transferCircuit":
               if (!this.units) throw new Error("This model does not serve unit sites");

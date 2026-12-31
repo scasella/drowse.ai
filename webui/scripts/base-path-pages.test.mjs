@@ -79,6 +79,9 @@ async function checkIsolation({ enableIsolation }) {
     await Promise.resolve(); // register() resolves before the precache finishes.
     mock.timers.tick(29_999);
     assert.equal(listening(), 1, "allow at least 30 seconds for a cold install");
+    worker.state = "activated";
+    worker.dispatchEvent(new Event("statechange"));
+    assert.equal(listening(), 1, "activation can precede controllerchange on a cold install");
     workers.controller = { scriptURL: "https://scasella.github.io/drowse.ai/sw.js" };
     workers.dispatchEvent(new Event("controllerchange"));
     await cold;
@@ -86,14 +89,22 @@ async function checkIsolation({ enableIsolation }) {
     assert.equal(getEventListeners(worker, "statechange").length, 0);
 
     workers.controller = null;
+    worker.state = "installing";
     const failed = enableIsolation();
     await Promise.resolve();
+    assert.equal(listening(), 1);
     worker.state = "redundant";
     worker.dispatchEvent(new Event("statechange"));
     assert.equal(listening(), 0, "a failed install stops waiting immediately");
     await failed;
 
     registration.installing = null;
+    registration.active = Object.assign(new EventTarget(), { state: "activated" });
+    const bypassed = enableIsolation();
+    await Promise.resolve();
+    assert.equal(listening(), 0, "hard refresh bypasses an already activated worker");
+    await bypassed;
+
     registration.waiting = new EventTarget();
     await enableIsolation();
     assert.equal(listening(), 0);

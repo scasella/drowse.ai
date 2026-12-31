@@ -105,19 +105,21 @@ const aliases = new Map([["S_4","s4"],["S_2","s2"],["Δ_specific","delta_specifi
 function metric(summary: Record<string,unknown>, path: string) {
   let value: unknown = summary;
   for (const key of (aliases.get(path) ?? path).split(".")) {
-    ensure(value && typeof value === "object" && Object.hasOwn(value,key), "Unknown metric " + path);
+    ensure(value && typeof value === "object" && !Array.isArray(value) && Object.hasOwn(value,key), "Unknown metric " + path);
     value = (value as Record<string, unknown>)[key];
   }
   return value;
 }
 
-export function verifyWitnessBundle(input: unknown): WitnessVerificationJSON {
+function verifyParsed(input: unknown) {
   const report: WitnessVerificationJSON = { status: "PASS", tamper_detected: false, discrepancies: 0,
     findings: [], summary: {}, predicates: Object.create(null) };
+  let parsed: ReturnType<typeof read> | undefined;
   let stage = "FAIL_TAMPER";
   try {
     const bundle = (typeof input === "string" ? parseExactJson(encoder.encode(input),"Witness") : input) as WitnessBundle;
-    const { manifest, receipts, lock, claims } = read(bundle);
+    parsed = read(bundle);
+    const { manifest, receipts, lock, claims } = parsed;
     report.bundle_sha256 = bundle.bundle_sha256;
     const evaluated = new Set(lock.eval_hashes);
     for (const key of new Set([...lock.dev_hashes, ...lock.excluded_hashes])) {
@@ -141,7 +143,7 @@ export function verifyWitnessBundle(input: unknown): WitnessVerificationJSON {
         const x = finite(metric(summary,claim.metric)), t = finite(claim.threshold);
         if (x !== finite(claim.claimed_value)) report.findings.push("Claimed value mismatch at " + id);
         const ops = { ">": x>t, ">=": x>=t, "<": x<t, "<=": x<=t, "==": x===t };
-        ensure(Object.hasOwn(ops,op), "Invalid claim predicate");
+        ensure(typeof op === "string" && Object.hasOwn(ops,op), "Invalid claim predicate");
         report.predicates[id] = ops[op];
       }
       if (report.findings.length) report.status = stage;
@@ -153,12 +155,16 @@ export function verifyWitnessBundle(input: unknown): WitnessVerificationJSON {
     report.findings.push(error instanceof Error ? error.message : "Invalid bundle");
   }
   report.discrepancies = report.findings.length;
-  return report;
+  return { report, parsed };
+}
+
+export function verifyWitnessBundle(input: unknown): WitnessVerificationJSON {
+  return verifyParsed(input).report;
 }
 
 export function checkedEvidence(bundle: WitnessBundle): Evidence {
-  const report = verifyWitnessBundle(bundle);
-  ensure(report.status === "PASS" || report.status === "FAIL_CLAIM", report.findings.join(", "));
-  const { manifest, receipts, programs } = read(bundle);
+  const { report, parsed } = verifyParsed(bundle);
+  ensure(parsed && (report.status === "PASS" || report.status === "FAIL_CLAIM"), report.findings.join(", "));
+  const { manifest, receipts, programs } = parsed;
   return { protocol: manifest.protocol, receipts, programs };
 }

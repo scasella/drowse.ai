@@ -5,7 +5,7 @@ import { fixture } from "./research-fixture.mjs";
 const { ctx, load, layer, stats, close } = await fixture();
 after(close);
 const { runEnvelope, runNullTest, runCounterbalanced, matchedNulls } = await load("hosted/runtime/melatonin/browserVerify");
-const { arena, envelope, randomSource } = await load("lib/witness/metrics");
+const { arena, crossed, envelope, randomSource } = await load("lib/witness/metrics");
 const { mahalanobisNorm, applySerializedInverse } = await load("hosted/runtime/browserCorePack");
 const scan = { selector: "bright", prompts: ["Hello"], alphas: "0:0.5:0.25" };
 const mock = forward => ({ ...ctx, runtime: { ...ctx.runtime, model: { ...ctx.runtime.model, forward } } });
@@ -23,6 +23,50 @@ test("relative entropy floor, absolute mode, identical generated prefix and post
   assert.equal(absolute.result.collapse_alpha,0);
   await assert.rejects(runEnvelope(ctx,{ ...scan, thresholds: { entropy_floor_ratio: 0.5 } }),/threshold/);
   assert.equal(stats.hooks + stats.sessions,0);
+});
+
+test("masked vocabulary slots contribute zero entropy and KL", async () => {
+  const masked = mock(async (...args) => {
+    const out = await ctx.runtime.model.forward(...args);
+    out.logits.fill(-Infinity,2);
+    return out;
+  });
+  const { capture, result } = await runEnvelope(masked,scan);
+  for (const { scores } of capture.receipts) {
+    assert.ok(Number.isFinite(scores.entropy) && scores.entropy > 0);
+    assert.equal(scores.kl,0);
+  }
+  for (const point of result.points) {
+    assert.ok(Number.isFinite(point.mean_entropy) && Number.isFinite(point.mean_kl));
+  }
+});
+
+test("a NaN logit invalidates entropy and KL and signals collapse", async () => {
+  const invalid = mock(async (...args) => {
+    const out = await ctx.runtime.model.forward(...args);
+    out.logits[2] = NaN;
+    return out;
+  });
+  const { result } = await runEnvelope(invalid,scan);
+  for (const point of result.points) {
+    assert.deepEqual([point.mean_entropy,point.mean_kl,point.zone],[null,null,"collapse"]);
+  }
+});
+
+test("reject non-array prompts and oversized null sweeps before compiling", async () => {
+  const idle = { ...ctx, compile: () => assert.fail("unexpected compile") };
+  const body = { ...scan, probe: "confidence" };
+  await assert.rejects(runEnvelope(idle,{ ...scan, prompts: "Hi" }),/nonblank prompts/);
+  await assert.rejects(runNullTest(idle,{ ...body, prompts: "Hi" }),/Choose prompts/);
+  await assert.rejects(runNullTest(idle,{ ...body, n_nulls: 1000 }),/999/);
+});
+
+test("only omitted clause bias thresholds default to 0.25", () => {
+  const row = { panels: Array(5).fill({ probabilities: [0.5,0.5] }) };
+  const invalid = { ...row, clause_bias_threshold: null };
+  assert.deepEqual(crossed([row]),crossed([{ ...row, clause_bias_threshold: 0.25 }]));
+  assert.throws(() => crossed([invalid]),/finite|threshold/);
+  assert.throws(() => crossed([row,invalid]),/finite|threshold/);
 });
 
 test("token weighting and overlapping trigrams count each token once", () => {

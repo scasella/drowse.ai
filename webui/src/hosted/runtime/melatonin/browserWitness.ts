@@ -1,3 +1,8 @@
+/**
+ * Seal experiment receipts or a Loom path in drowse's witness format. Verify the
+ * bundle before replay and require a saved plan for each custom generation.
+ * Bounded snapshots, audit tickets and the signing key live for one model load.
+ */
 import { hmac } from "@noble/hashes/hmac.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
@@ -66,7 +71,10 @@ async function experiment(ctx: ResearchContext, request: RuntimeServiceRequest) 
 }
 
 function drift(a: unknown, b: unknown): number {
-  if (typeof a === "number" && typeof b === "number") return Math.abs(a-b);
+  if (typeof a === "number" && typeof b === "number") {
+    const delta = Math.abs(a-b);
+    return Number.isFinite(delta) ? delta : 0;
+  }
   let max = 0;
   if (a && b && typeof a === "object" && typeof b === "object") {
     for (const key of Object.keys(a)) max = Math.max(max,drift((a as Receipt)[key],(b as Receipt)[key]));
@@ -83,7 +91,8 @@ export async function replayWitness(ctx: ResearchContext, bundle: WitnessBundle,
       seed: Number(first?.seed ?? 0), max_tokens: Number(first?.max_tokens ?? 24),
     }] };
   }
-  if (!request && old.protocol !== "custom") {
+  if (!request && (old.protocol !== "custom" || !old.receipts.every(row =>
+    row.plan && typeof row.plan === "object" && !Array.isArray(row.plan)))) {
     throw backendError("WITNESS_SESSION_REQUIRED", "This protocol can only be replayed in the session that captured it");
   }
   const report: WitnessReplayJSON = { total: 0, exact_matches: 0, exact_match_rate: 0,

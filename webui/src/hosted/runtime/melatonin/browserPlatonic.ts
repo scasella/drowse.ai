@@ -1,3 +1,8 @@
+/**
+ * Compare portable drowse anchors and circuit signatures against the loaded model.
+ * Fit on training prompts and score held-out prompts with seeded controls.
+ * Captures stay local to the request and each temporary ablation is freed after scoring.
+ */
 import type { CircuitSignature, CircuitTransferReport, ContrastItem, UnitSignature } from "../../../lib/types";
 import type { BrowserUnitsService } from "../units/unitsService";
 import { layerSpec, headMeanLayerOffset } from "../units/blockSpec";

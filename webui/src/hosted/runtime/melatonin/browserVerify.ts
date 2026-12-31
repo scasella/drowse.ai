@@ -1,3 +1,8 @@
+/**
+ * Run drowse counterbalanced panels, matched nulls and steering sweeps on a loaded model.
+ * Live and offline metrics share the same receipts. Generation resets the session
+ * after each run, and trace replays identical token IDs in separate, short-lived KV sessions.
+ */
 import type { PreparedHookProgram } from "@stdlogits/melatonin";
 import type { RuntimeVerifyService } from "../../../lib/runtime/contracts";
 import type { TemplateDetail } from "../../../lib/types";
@@ -10,6 +15,7 @@ import type { ChatRole, GenerationInput } from "../generationPlan";
 import { choiceSequences } from "../choiceScoring";
 import type { MelatoninBackendRuntime } from "./melatoninBackend";
 import type { CompiledMelatoninSteering as Steering, MelatoninGenerationPlan } from "./melatoninGeneration";
+import { dot } from "./researchMath";
 import { scoreSequences } from "./sequenceScoring";
 import { PreparedSteering } from "./steering";
 
@@ -185,20 +191,16 @@ export function matchedNulls({ write, basis, metric, layer }: Layer, random: () 
     return matched;
   };
 }
-function dot(a: ArrayLike<number>, b: ArrayLike<number>, offset = 0) {
-  let value = 0;
-  for (let i = 0; i < a.length; i++) value += a[i]*b[i+offset];
-  return value;
-}
 
 export async function runNullTest(ctx: ResearchContext, body: Body<"nullTest">) {
   const { selector, alpha = 0.5, seed = 0, n_nulls = 99, layers, probe, prompts, positive, negative } = body;
-  integer(n_nulls); finite(alpha);
+  ensure(integer(n_nulls) <= 999, "Choose at most 999 nulls");
+  finite(alpha);
   const rng = randomSource(seed);
   const template = body.template ? await ctx.template(body.template) : null;
   const index = template ? template.values.indexOf(body.value ?? template.values[0]) : -1;
   if (template) ensure(index >= 0 && !prompts && !probe && !positive && !negative, "Choose a template value only");
-  else ensure(!body.value && prompts?.length && prompts.every(nonblank) && (probe ? nonblank(probe) && !positive && !negative
+  else ensure(!body.value && Array.isArray(prompts) && prompts.length && prompts.every(nonblank) && (probe ? nonblank(probe) && !positive && !negative
     : nonblank(positive) && nonblank(negative) && positive !== negative), "Choose prompts with two answers or one probe");
   await ctx.compile("1 " + selector);
   const target = ctx.compiler.verificationTarget(selector,layers);
@@ -283,6 +285,7 @@ async function trace(ctx: ResearchContext, prefix: number[], tokens: number[], h
       nll += za - a[tokens[t]];
       for (let j = 0; j < a.length; j++) {
         const lp = a[j]-za, p = Math.exp(lp);
+        if (p === 0) continue;
         entropy -= p*lp;
         kl += p*(lp - (b[j]-zb));
       }
@@ -300,7 +303,7 @@ export async function runEnvelope(ctx: ResearchContext, body: Body<"envelope">, 
   const { selector, prompts, max_tokens = 32 } = body;
   const thresholds = { kl_ceiling: 2, repetition_ceiling: 0.5, entropy_floor: 0.5, entropy_floor_ratio: 0.4, ...body.thresholds };
   validateLimits(thresholds);
-  ensure(nonblank(selector) && prompts.length && prompts.every(nonblank), "Choose a selector and nonblank prompts");
+  ensure(nonblank(selector) && Array.isArray(prompts) && prompts.length && prompts.every(nonblank), "Choose a selector and nonblank prompts");
   integer(max_tokens);
   const alphas = sweep(body.alphas);
   await ctx.compile("1 " + selector);

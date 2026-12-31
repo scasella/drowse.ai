@@ -64,6 +64,20 @@ test("Python two-member layout loads, corrupt prompt identity and mismatched con
   files["anchors/manifest.json"]=jsonBytes(manifest);
   await assert.rejects(validateDrowseArchive(zip()),/prompt/);
 });
+test("backend transfer without an installed archive provider reports a missing archive",async()=>{
+  const { MelatoninBackend } = await load("hosted/runtime/melatonin/melatoninBackend");
+  const backend = new MelatoninBackend({ drowseVersion:"test",
+    compilerFor:async()=>({ setProbeGates() {} }),
+    loadRuntime:async()=>({ capabilities:()=>({}), thinkingProfile:()=>null, free() {} }),
+  });
+  const { signal } = ctx;
+  await backend.load({ model:{ id:"fixture" }, variant:{ runtimeIdentity:{ model:{ weightFormat:"safetensors-f16" } } },
+    contextTokens:64,signal,onProgress(){},onDeviceLost(){},optionalPacks:[],artifacts:[] });
+  try {
+    await assert.rejects(backend.request({ service:"platonic",method:"transfer",args:[{ name:"demo" }] },
+      () => {},signal),/Missing installed archive/);
+  } finally { await backend.unload(); }
+});
 test("relative-depth held-out alignment beats both nulls, random direction fails",async()=>{
   const report = await transfer(model(true),{archive_base64:pack.archive_base64});
   assert.equal(report.layers[0].target_layer,2);

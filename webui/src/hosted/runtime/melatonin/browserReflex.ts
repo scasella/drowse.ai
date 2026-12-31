@@ -1,3 +1,8 @@
+/**
+ * Apply drowse reflex rules to generated tokens and calibrated probe readings.
+ * Streaks and events belong to one generation. Backfill aligns readings by raw
+ * token index and publishes them together only if the Loom revision still matches.
+ */
 import type { RuntimeCompilerService } from "../../../lib/runtime/contracts";
 import type { BackfillReport, DivergenceReport, LoomNodeJSON, MeasurementsEnvelopeJSON, ProbeReadingJSON,
   ReflexEvent, ReflexSpec, TokenAltJSON } from "../../../lib/types";

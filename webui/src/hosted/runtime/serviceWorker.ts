@@ -14,8 +14,10 @@ export async function enableIsolation() {
   // Leave a pending update to the app's update prompt.
   if (!workers.controller && registration.waiting) return;
   const controlled = () => workers.controller?.scriptURL === new URL(script, location.href).href;
-  if (!controlled()) {
-    const worker = registration.installing ?? registration.active;
+  const worker = registration.installing ?? registration.active;
+  // A hard refresh can bypass an already activated worker. A fresh install
+  // can still deliver controllerchange after activation.
+  if (!controlled() && worker && worker.state !== "activated") {
     await new Promise<void>(resolve => {
       const listeners = new AbortController();
       const { signal } = listeners;
@@ -27,10 +29,10 @@ export async function enableIsolation() {
       // A cold Workbox precache on Pages can take well over five seconds.
       const timer = setTimeout(finish, 30_000);
       const check = () => {
-        if (controlled() || worker?.state === "redundant") finish();
+        if (controlled() || worker.state === "redundant") finish();
       };
       workers.addEventListener("controllerchange", check, { signal });
-      worker?.addEventListener("statechange", check, { signal });
+      worker.addEventListener("statechange", check, { signal });
       check();
     });
   }

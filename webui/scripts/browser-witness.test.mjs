@@ -7,7 +7,7 @@ const { ctx, load, stats, close } = await fixture();
 after(close);
 const { runModelXray } = await load("hosted/runtime/melatonin/browserXray");
 const { sealWitnessBundle, BrowserWitness, replayWitness } = await load("hosted/runtime/melatonin/browserWitness");
-const { canonical, digest, inventory, verifyWitnessBundle } = await load("lib/witness/verifyWitnessBundle");
+const { canonical, checkedEvidence, digest, inventory, verifyWitnessBundle } = await load("lib/witness/verifyWitnessBundle");
 const { WebMcpAdapter } = await load("lib/webmcp/adapter");
 const { createWitnessTools } = await load("lib/webmcp/witnessTools");
 const identity = { model_source_fingerprint: "a".repeat(64), loaded_model_fingerprint: "b".repeat(64), drowse_version: "test" };
@@ -55,6 +55,27 @@ test("uploaded custom Loom bundle replays its saved generation plan in a fresh s
   const { audit_id } = await invoke("openAudit", { bundle: JSON.parse(JSON.stringify(sealed.bundle)) });
   assert.deepEqual(await invoke("replay", { audit_id }), { total: 1, exact_matches: 1, exact_match_rate: 1,
     max_logprob_drift: 0, max_metric_drift: 0, max_logit_drift: null });
+});
+
+test("custom receipts without a browser plan verify but cannot replay", async () => {
+  const bundle = sealWitnessBundle({ protocol: "custom", programs: {}, receipts: [{ item_id: 1, score: 2 }] },identity);
+  assert.equal(verifyWitnessBundle(bundle).status,"PASS");
+  await assert.rejects(replayWitness(ctx,bundle),{ code: "WITNESS_SESSION_REQUIRED" });
+});
+
+test("nonfinite replay values leave finite drift measurements intact", async () => {
+  const plan = { input: { kind: "raw", prompt: "Count" }, sampling: { max_tokens: 2 } };
+  const row = { item_id: 1, plan, logprobs: [-2,-1], scores: { a: 1, b: 2 } };
+  const bundle = sealWitnessBundle({ protocol: "custom", programs: {}, receipts: [row] },identity);
+  const generation = { async streamGeneration({ onRawToken }) {
+    onRawToken({ tokenId: 1, logprob: -1 });
+    onRawToken({ tokenId: 2, logprob: NaN });
+    return { finishReason: "length", measurements: { scores: { a: Infinity, b: 4 }, instruments: {} } };
+  } };
+  const report = await replayWitness({ ...ctx, generation },bundle);
+  assert.equal(report.exact_matches,0);
+  assert.equal(report.max_logprob_drift,1);
+  assert.equal(report.max_metric_drift,2);
 });
 
 test("invalid uploads cannot open an audit or leave a retained bundle", async () => {
@@ -126,6 +147,13 @@ test("canonical SHA-256 inventory and zero-model verification of an exported str
   assert.equal(report.discrepancies,0);
 });
 
+test("checked evidence reuses the verified bundle members", () => {
+  let reads = 0;
+  const input = { bundle_sha256: bundle.bundle_sha256, get files() { reads++; return bundle.files; } };
+  assert.equal(checkedEvidence(input).receipts.length,capture.receipts.length);
+  assert.equal(reads,1);
+});
+
 function tamper(name, change, rehash = true) {
   const copy = structuredClone(bundle), files = copy.files;
   const jsonl = name === "receipts.jsonl";
@@ -154,6 +182,16 @@ test("lockbox catches dev overlap, excluded overlap and omitted nested evaluatio
   }
   const id = digest(canonical(capture.receipts[3].trials[0].panels[0].prompt));
   assert.equal(tamper("split_lockbox.json",lock => lock.eval_hashes.splice(lock.eval_hashes.indexOf(id),1)).status,"FAIL_SPLIT_LEAK");
+});
+test("claim predicates must be strings and metric paths cannot index arrays", () => {
+  const op = tamper("claims.json",c => c.claims[0].op = ["=="]);
+  assert.equal(op.status,"FAIL_RECOMPUTE_MISMATCH");
+  assert.match(op.findings[0],/Invalid claim predicate/);
+  const path = tamper("claims.json",c => Object.assign(c.claims[0],{
+    metric: "checks.steering_cliff.points.0.alpha", threshold: 0, claimed_value: 0,
+  }));
+  assert.equal(path.status,"FAIL_RECOMPUTE_MISMATCH");
+  assert.match(path.findings[0],/Unknown metric/);
 });
 test("rehashing cannot mask metric, summary or predicate discrepancies", () => {
   const fail = tamper("claims.json",c => { c.summary.n_checks = 6; c.claims[0].claimed_value = 8; });

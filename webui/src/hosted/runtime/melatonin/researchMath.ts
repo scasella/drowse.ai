@@ -1,8 +1,15 @@
-// Small dense matrices. JS numbers accumulate in Float64, including the neutral Gram.
+/**
+ * Small dense matrices and seeded splits for drowse research runs. Callers supply
+ * aligned rows and own the RNG state. Products accumulate in Float64, including
+ * the neutral Gram, and shuffling follows Python's Random for split parity.
+ */
 import { ensure, mean, randomSource } from "../../../lib/witness/metrics";
 
 export type Matrix = number[][];
 export const range = (n: number) => Array.from({ length: n }, (_, i) => i);
+/** Round ties to even as in Python.
+ * @remarks Non-negative inputs only.
+ */
 export function roundEven(x: number) {
   return x % 2 === 0.5 ? Math.floor(x) : Math.round(x);
 }
@@ -16,9 +23,9 @@ export function permutation(n: number, rng: ReturnType<typeof randomSource>) {
   }
   return order;
 }
-export function dot(a: ArrayLike<number>, b: ArrayLike<number>) {
+export function dot(a: ArrayLike<number>, b: ArrayLike<number>, offset = 0) {
   let s = 0;
-  for (let i = 0; i < a.length; i++) s += a[i]*b[i];
+  for (let i = 0; i < a.length; i++) s += a[i]*b[i+offset];
   return s;
 }
 export const transpose = (x: Matrix) => x[0].map((_, j) => x.map(row => row[j]));

@@ -1,3 +1,8 @@
+/**
+ * Run selected drowse X-Ray checks and record one receipt per check for offline reduction.
+ * Stream the output head in two passes, confirming candidate duplicates in batches.
+ * Each numeric canary compares a cold forward with its own temporary KV session.
+ */
 import type { RuntimeWitnessService } from "../../../lib/runtime/contracts";
 import { checks, ensure, integer, randomSource, xrayMetrics, type Panel, type Receipt } from "../../../lib/witness/metrics";
 import { choice, evidence, gaussian, probePanel, promptMessages, runCounterbalanced, runEnvelope, type ResearchContext } from "./browserVerify";

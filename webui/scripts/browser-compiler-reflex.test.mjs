@@ -62,6 +62,22 @@ test("compiling with null layers uses the same fitted band as omitted layers",as
   assert.deepEqual(explicit.layers,omitted.layers);
   assert.deepEqual(explicit.layers,[1,2]);
 });
+test("NaN GCV leaves the intercept fit intact",async t => {
+  const texts = ["a","bb","ccc","dddd"];
+  // Each standardized column on two training rows has squared norm 2.
+  // Inject a failed singular value while keeping the teacher and inputs finite.
+  const sqrt = Math.sqrt;
+  let failures = 0;
+  t.mock.method(Math,"sqrt",x => {
+    if (x !== 2) return sqrt(x);
+    failures++;
+    return NaN;
+  });
+  const report = await distill(research(texts,[10,20,30,40]),{ probe:"p",texts,layer_band:"middle" });
+  assert.ok(failures);
+  assert.deepEqual(report.tier1.weights,{});
+  assert.deepEqual(report.tier2.weights,{});
+});
 test("Ridge OMP recovers a lexical teacher and both standalone scanners execute",async () => {
   const texts = Array.from({length:40},(_,i) => "hello"+"!".repeat(i)), scores = texts.map(t => 2*t.length-3);
   const context = research(texts,scores);

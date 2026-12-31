@@ -66,10 +66,11 @@ export function probabilities(panel: Panel) {
   return p;
 }
 export function crossed(rows: Receipt[]) {
-  const threshold = finite(rows[0].clause_bias_threshold ?? 0.25);
+  const bias = (r: Receipt) => "clause_bias_threshold" in r ? finite(r.clause_bias_threshold) : 0.25;
+  const threshold = bias(rows[0]);
   let recall = 0, left = 0, right = 0, strict = 0, margin = 0;
   for (const row of rows) {
-    ensure(threshold >= 0 && threshold <= 1 && (row.clause_bias_threshold ?? 0.25) === threshold, "Invalid bias threshold");
+    ensure(threshold >= 0 && threshold <= 1 && bias(row) === threshold, "Invalid bias threshold");
     const panels = row.panels!.map(probabilities);
     ensure(panels.length === 5 && panels.every(p => p.length === 2), "Expected five binary panels");
     const hit = panels[0][0] > panels[0][1];
