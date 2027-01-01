@@ -8,6 +8,7 @@ import { guidePages, htmlGuidePaths, sitePages } from "./site-content.mjs";
 import { themeInitScript } from "./site-publication.mjs";
 import { agentCatalogPaths, agentResources, releaseRobots } from "./agent-discovery.mjs";
 import { drowseVersion } from "./repository.mjs";
+import { retiredEngineAsset } from "./hosted-assets.mjs";
 import { hostedConnectOrigins } from "./hugging-face-origins.mjs";
 
 const root = resolve("dist-hosted");
@@ -279,7 +280,7 @@ assert.ok(assets.some((name) => name.endsWith(".css")), "hosted build is missing
 const runtimeWorkers = assets.filter((name) => /^browser\.worker-[A-Za-z0-9_-]+\.js$/u.test(name));
 const engineChunks = assets.filter((name) => /^drowse-melatonin-[A-Za-z0-9_-]+\.js$/u.test(name));
 const engineWasm = assets.filter((name) => /^melatonin_wasm_bg-[A-Za-z0-9_-]+\.wasm$/u.test(name));
-assert.ok(!assets.some((name) => /web-?llm|mlc|tvm/iu.test(name)), "hosted build still emits a WebLLM/MLC asset");
+assert.deepEqual(assets.filter(retiredEngineAsset), [], "hosted build still emits a WebLLM/MLC asset");
 const landingChunks = assets.filter((name) => /^LandingRoot-[A-Za-z0-9_-]+\.js$/u.test(name));
 assert.ok(!assets.some((name) => /^(?:heroShaderRuntime|typescript)-/u.test(name)), "the landing ships no shader renderer");
 assert.equal(runtimeWorkers.length, 1, "hosted build must contain one browser runtime worker");

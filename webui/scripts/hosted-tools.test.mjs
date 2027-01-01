@@ -11,8 +11,17 @@ import {
   validateInstalledEngine,
 } from "./check-runtime-lock.mjs";
 import { keepLiveEngine } from "./keep-live-engine.mjs";
+import { retiredEngineAsset } from "./hosted-assets.mjs";
 import { lockedModelIdentity, digestCanonical } from "./hosted-runtime-identity.mjs";
 import { validateRuntimeLock } from "./runtime-lock-document.mjs";
+
+// A Linux Pages build produced the first digest. The name is what matters.
+for (const file of ["SaveConversationDrawer-ECmLcn1R.js", "App-BtVm1_X-.css", "worker-bWebLLM0.js"]) {
+  assert.equal(retiredEngineAsset(file), false, file);
+}
+for (const file of ["web-llm-ECmLcn1R.js", "WebLLM.js", "vendor-mlc-ai-8JM6BS_T.js", "libtvmjs.wasm", "tvm-BtVm1_X-.wasm"]) {
+  assert.equal(retiredEngineAsset(file), true, file);
+}
 
 const exec = promisify(execFile);
 const script = (name) => new URL(`./${name}`, import.meta.url).pathname;
