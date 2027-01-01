@@ -53,22 +53,24 @@ for (const [flag, severity] of [[undefined, "hard"], ["1", "advisory"]]) {
     const { issues } = await new BrowserCapabilityChecker().check();
     assert.equal(issues.find(issue => issue.code === "CROSS_ORIGIN_ISOLATION_REQUIRED")?.severity, severity);
     assert.equal(issues.find(issue => issue.code === "INSECURE_CONTEXT")?.severity, "hard");
-    if (flag) await checkIsolation(await server.ssrLoadModule("/src/hosted/runtime/serviceWorker.ts"));
+    await checkIsolation(await server.ssrLoadModule("/src/hosted/runtime/serviceWorker.ts"), !!flag);
   } finally {
     await server.close();
   }
 }
 console.log("Pages paths, shell assets and isolation policy passed");
 
-async function checkIsolation({ enableIsolation }) {
+async function checkIsolation({ enableIsolation, deferIsolationReload }, optional) {
   const worker = Object.assign(new EventTarget(), { state: "installing" });
   const registration = { installing: worker, waiting: null };
   const workers = Object.assign(new EventTarget(), { controller: null, register: async () => registration });
   let reloads = 0;
   const location = { href: "https://scasella.github.io/drowse.ai/app", reload: () => reloads++ };
+  const userActivation = { hasBeenActive: false };
+  let markers = 0;
   const globals = {
-    location, window: { location, isSecureContext: true }, navigator: { serviceWorker: workers },
-    sessionStorage: { getItem: () => null, setItem() {} },
+    location, window: { location, isSecureContext: true }, navigator: { serviceWorker: workers, userActivation },
+    sessionStorage: { getItem: () => null, setItem() { markers++; } },
   };
   const original = Object.getOwnPropertyDescriptors(globalThis);
   const listening = () => getEventListeners(workers, "controllerchange").length;
@@ -109,6 +111,27 @@ async function checkIsolation({ enableIsolation }) {
     await enableIsolation();
     assert.equal(listening(), 0);
     assert.equal(reloads, 1, "never reload without control");
+
+    // Pages may spend seconds precaching while someone starts a download.
+    // Exercise both a direct click and a programmatic launch without one.
+    registration.waiting = null;
+    registration.installing = worker;
+    for (const start of [() => { userActivation.hasBeenActive = true; }, () => deferIsolationReload()]) {
+      workers.controller = null;
+      userActivation.hasBeenActive = false;
+      worker.state = "installing";
+      const before = reloads;
+      const pending = enableIsolation();
+      await Promise.resolve();
+      assert.equal(listening(), 1);
+      start();
+      workers.controller = { scriptURL: "https://scasella.github.io/drowse.ai/sw.js" };
+      workers.dispatchEvent(new Event("controllerchange"));
+      await pending;
+      assert.equal(listening(), 0);
+      assert.equal(reloads, before + (optional ? 0 : 1), "only a required isolation reload may interrupt startup");
+      assert.equal(markers, reloads, "do not mark a skipped reload as done");
+    }
   } finally {
     mock.timers.reset();
     for (const key of Object.keys(globals)) {

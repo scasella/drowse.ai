@@ -32,6 +32,7 @@ import {
 type FirstRunPack = HostedModelOption["firstRunPacks"][number];
 import { userFacingError } from "../src/lib/runtime/userFacingError";
 import { neuronsWanted, wantNeurons } from "../src/lib/neuronFiles";
+import { deferIsolationReload } from "../src/hosted/runtime/serviceWorker";
 
 const releaseBuild = typeof __DROWSE_HOSTED_RELEASE__ !== "undefined" &&
   __DROWSE_HOSTED_RELEASE__;
@@ -627,6 +628,7 @@ export function createShellController(
         throw new Error(model?.setupIssue ?? snapshot.download.reason);
       }
       if (model.setupComplete) return;
+      deferIsolationReload();
       const missingPacks = model.firstRunPacks.filter(
         (pack) => pack.selected && !runtimeSnapshot.installedPackIds.includes(pack.id),
       );
@@ -866,6 +868,7 @@ export function createShellController(
       if (!snapshot.runtime.available) {
         throw new Error(snapshot.runtime.reason);
       }
+      deferIsolationReload();
       publish({
         ...snapshot,
         runtime: {

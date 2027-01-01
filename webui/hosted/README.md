@@ -75,9 +75,23 @@ On a secure page without isolation, `enableIsolation()` in
 waits up to 30 seconds for control during a cold precache. Shift-Reload can bypass
 an already activated worker, so that case skips the wait. A waiting update stays
 with the app's update prompt. Once the worker controls the page, a still non-isolated
-tab reloads once, guarded by `drowse:coi-reloaded` in `sessionStorage`. If isolation
-remains unavailable, `VITE_DROWSE_ALLOW_NON_ISOLATED=1` makes the device check
-advisory for that issue. Without the flag, missing isolation blocks model work.
+idle tab reloads once, guarded by `drowse:coi-reloaded` in `sessionStorage`.
+With `VITE_DROWSE_ALLOW_NON_ISOLATED=1`, the device check treats missing isolation
+as advisory. If the user has already interacted or a download or model launch has
+started, the worker adds isolation on the next navigation and leaves the current
+session running. Without the flag, missing isolation blocks model work.
+
+To check a first visit after publishing, run the optional WebGPU smoke test from
+`webui/` on a machine with Chrome and a hardware WebGPU adapter. It uses a fresh
+profile, opens the public [recorded example](https://scasella.github.io/drowse.ai/compare/),
+then selects the smaller Gemma 3 270M download (about 679 MB). It checks stopping
+and restarting a run, token scores, layer effects, offline exports, setup import
+and calibration. Omit `DROWSE_TEST_PAGES` for the local preview.
+
+```sh
+PLAYWRIGHT_CHANNEL=chrome DROWSE_TEST_WEBGPU=1 DROWSE_TEST_PAGES=1 \
+  npm run test:e2e -- e2e/compare.spec.ts --workers=1 --grep "from the recorded example"
+```
 
 `scripts/check-hosted-build.mjs` requires the precache to stay **< 2.235 MiB**.
 The shell caches the app route once, under `app`. Keep `OfflineVerifier.svelte`

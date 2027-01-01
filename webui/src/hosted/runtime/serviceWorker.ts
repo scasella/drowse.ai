@@ -2,6 +2,12 @@ import { BASE_URL, withBase } from "../basePath";
 
 export const appRegistration = () => navigator.serviceWorker.getRegistration(BASE_URL);
 
+// Opening a local model can also start without a click (e.g. through WebMCP).
+let modelStarted = false;
+export function deferIsolationReload() {
+  modelStarted = true;
+}
+
 // Static hosts cannot set COOP/COEP. Let the same worker that manages offline
 // updates claim this tab before reloading, at most once per session.
 export async function enableIsolation() {
@@ -37,6 +43,11 @@ export async function enableIsolation() {
     });
   }
   if (controlled() && !window.crossOriginIsolated) {
+    // A cold precache can finish long after the picker becomes interactive.
+    // On hosts where isolation is optional, let the worker isolate the next
+    // navigation without discarding a choice, a download, or a running model.
+    if (import.meta.env.VITE_DROWSE_ALLOW_NON_ISOLATED === "1" &&
+        (modelStarted || navigator.userActivation?.hasBeenActive)) return;
     sessionStorage.setItem(key, "1");
     window.location.reload();
   }
