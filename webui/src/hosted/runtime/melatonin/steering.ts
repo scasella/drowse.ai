@@ -26,6 +26,8 @@ import type {
 /** The slice of a drowse-core `Program` a generation drives. */
 export interface SteeringProgramPort {
   readonly isEmpty: boolean;
+  /** Actual writes after composition. */
+  layers?(): Uint32Array;
   /** `controls[0]` is the always-on control (a replay segments on the rest). */
   readonly controls: readonly import("@stdlogits/drowse-core").Control[];
   /** Where each control fires on one forward: `0` off, `1` every row, `2` the last row alone. */
@@ -260,6 +262,26 @@ export class PreparedSteering {
     }
   }
 
+  /** Mask a block's writes on a private replay instance. Keep the program,
+   * other gains and all gate reads intact, including reads at that block. */
+  private omissions: number[] | null = null;
+  omitWrites(layers: readonly number[]): void {
+    if (!layers.length) { this.omissions = null; return; }
+    if (!this.wire) throw new Error("No steering writes to trace.");
+    const remaining = new Set(layers);
+    const actions = (JSON.parse(this.wire.json) as { actions: { site: string; op: string }[] }).actions;
+    const skip: number[] = [];
+    for (const [i, action] of actions.entries()) {
+      if (READ_OPS.has(action.op)) continue;
+      const site = /^blocks\.(\d+)\./u.exec(action.site);
+      if (!site) throw new Error("Unknown write site in the steering program.");
+      const layer = Number(site[1]);
+      if (layers.includes(layer)) { remaining.delete(layer); skip.push(i); }
+    }
+    if (remaining.size) throw new Error("The trace names a layer without steering writes.");
+    this.omissions = skip;
+  }
+
   /** Start a generation: no scores (the session's reset zeroes the wire's state slots). */
   reset(): void {
     this.scores = null;
@@ -275,14 +297,7 @@ export class PreparedSteering {
     const live = this.program?.frame(prefill, thinking, genStep, this.scores, endsPrompt, rows) ?? new Uint8Array(0);
     const frame = inSpan ? live : new Uint8Array(live.length);
     const mask = this.wire === null ? new Uint8Array(0) : inSpan ? this.wire.mask(frame) : this.silentMask;
-    if (this.extraActions === 0) {
-      this.hooks.setActive(mask);
-    } else {
-      const full = new Uint8Array(mask.length + this.extraActions);
-      full.set(mask);
-      full.fill(1, mask.length);
-      this.hooks.setActive(full);
-    }
+    this.activate(mask);
     this.records?.push({
       prefill,
       endsPrompt,
@@ -301,6 +316,15 @@ export class PreparedSteering {
   applyFrame(frame: Uint8Array): void {
     const silent = frame.every((value) => value === 0);
     const mask = silent || this.wire === null ? this.silentMask : this.wire.mask(frame);
+    this.activate(mask);
+  }
+
+  private activate(mask: Uint8Array): void {
+    if (this.omissions) {
+      if (mask === this.silentMask) mask = mask.slice();
+      for (const index of this.omissions) mask[index] = 0;
+    }
+    if (this.extraActions === 0) return this.hooks.setActive(mask);
     const full = new Uint8Array(mask.length + this.extraActions);
     full.set(mask);
     full.fill(1, mask.length);

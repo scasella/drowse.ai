@@ -5,6 +5,7 @@
   import { onDestroy } from "svelte";
   import { Icon, expand, fadeIn, fadeOut } from "@stdlogits/logprob";
   import { sessionState } from "../../lib/stores/session.svelte";
+  import { goto } from "../../lib/stores/rooms.svelte";
   import { openNeuron } from "../../lib/stores/mode.svelte";
   import { unitsAvailable } from "../../lib/stores/units.svelte";
   import { attentionCount, modelName } from "../../lib/simple/modelName";
@@ -62,7 +63,14 @@
 
 {#snippet about()}
   <div class="about" class:first={!middle}>
-    <button type="button" class="more" aria-expanded={more} onclick={() => { more = !more; }}>{more ? "Hide details" : "Show details"}<i class:up={more}><Icon name="down" size={15} /></i></button>
+    <div class="links">
+      {#if runtimeClient.verify?.compare}
+        <button type="button" class="look compare-link" onclick={() => goto("compare", "replies")}>
+          Compare replies <Icon name="right" size={15} />
+        </button>
+      {/if}
+      <button type="button" class="more" aria-expanded={more} onclick={() => { more = !more; }}>{more ? "Hide details" : "Show details"}<i class:up={more}><Icon name="down" size={15} /></i></button>
+    </div>
     {#if more}
       <div class="facts" transition:expand={{ duration: 260 }}>
         {#if facts.length}<dl style:--n={facts.length}>{#each facts as { n, what } (what)}<div><dt>{what}</dt><dd>{n.toLocaleString("en-US")}</dd></div>{/each}</dl>{/if}
@@ -113,6 +121,9 @@
   .about { display: grid; justify-items: center; margin-top: 10px; }
   .first { width: 100%; margin: 4px 0 0; }
   .more, .look { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 12px 0 16px; border-radius: 20px; background: none; color: var(--ink2); }
+  .links { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; }
+  .compare-link { color: var(--ink); background: var(--wash); }
+  @media (max-width: 380px) { .links button { padding-inline: 8px; font-size: 14px; } }
   .more i { display: grid; transition: rotate var(--glide) var(--ease); }
   .more .up { rotate: 180deg; }
   .facts { display: grid; justify-items: center; width: 100%; }

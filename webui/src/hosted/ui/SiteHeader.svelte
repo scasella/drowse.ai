@@ -8,13 +8,18 @@
 
   // The public pages' header, laid out as the app's is: the name set in type is the mark, then the pages as quiet links
   // (on a phone, in the menu), the theme, the one way in, and a menu.
-  type Current = "home" | "models" | "credits" | "contact" | "privacy" | "about" | "contribute";
+  type Current = "home" | "models" | "compare" | "credits" | "contact" | "privacy" | "about" | "contribute";
 
   let { current, siteNavigation = true }: { current?: Current; siteNavigation?: boolean } = $props();
 
   let w = $state(1280), settings = $state(false);
   const phone = $derived(w <= 720), go = (href: string) => () => location.assign(href);
-  const PAGES: { label: string; href: string; at: Current }[] = [{ label: "Models", href: withBase("/app?choose=1"), at: "models" }, { label: "Credits", href: withBase("/credits"), at: "credits" }, { label: "Contribute", href: withBase("/contribute"), at: "contribute" }];
+  const PAGES: { label: string; href: string; at: Current }[] = [
+    { label: "Models", href: withBase("/app?choose=1"), at: "models" },
+    { label: "Compare", href: withBase("/compare/"), at: "compare" },
+    { label: "Credits", href: withBase("/credits"), at: "credits" },
+    { label: "Contribute", href: withBase("/contribute"), at: "contribute" },
+  ];
   const groups = $derived<MenuGroup[]>([
     ...(siteNavigation && phone ? [{ items: PAGES.map(({ label, href, at }) => ({ label, disabled: current === at, run: go(href) })) }] : []),
     { items: [{ label: "Settings", run: () => { settings = true; } }] },
@@ -61,6 +66,10 @@
   .page-brand { color: var(--ink); font: var(--type-mark); letter-spacing: -0.02em; white-space: nowrap; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
   nav { grid-area: nav; display: flex; align-items: center; gap: var(--s5); min-width: 0; overflow-x: auto; scrollbar-width: none; }
   nav::-webkit-scrollbar { display: none; }
+  @media (min-width: 721px) and (max-width: 880px) {
+    .page-header { column-gap: var(--s4); }
+    nav { gap: var(--s3); }
+  }
   nav a { flex: none; color: var(--ink3); font: var(--type-small); white-space: nowrap; transition: color var(--fast) var(--ease); }
   nav a[aria-current="page"] { color: var(--ink); }
   .header-end { grid-area: end; display: flex; align-items: center; gap: var(--s2); }

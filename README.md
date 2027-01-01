@@ -20,6 +20,44 @@ the tools that build the model and instrument packs. Models run on
 [melatonin](https://github.com/stdlogits/melatonin), and lenses are fitted with
 [core](https://github.com/stdlogits/core).
 
+## [Try Drowse Compare](https://scasella.github.io/drowse.ai/compare/)
+
+Choose one of three answers before you see how Gemma wrote them. The
+[recorded example](https://scasella.github.io/drowse.ai/compare/) works without
+WebGPU, an account or model weights. **Open report** reads a Compare JSON file
+from this device. It checks the file’s structure but cannot verify who made it.
+
+For your own prompts, choose **Try on my GPU** and open a model in a WebGPU
+browser. The picker shows the download size. You can skip the extra neuron
+files. The model runs on this device. Once it is open, **Compare** is available
+in the Simple menu and as a room in Technical.
+
+1. **Replies** runs a fresh prompt with the original model, a steering recipe,
+   a written instruction, or both alternatives. All replies use the same sampling
+   settings and seed. Nothing enters your chat. **Blind review** shuffles the
+   labels until you choose.
+2. **[Token trace](https://scasella.github.io/drowse.ai/compare/#replies)**
+   shows how likely the selected token was under each condition, given exactly
+   the same preceding answer tokens. The layer chart replays the steered answer
+   while skipping the writes in each group. A row is the probability with all
+   steering minus the probability with that group omitted. Rows can interact.
+3. **[Find strength](https://scasella.github.io/drowse.ai/compare/#calibrate)**
+   searches strengths and layer groups on the tuning examples. Each example
+   compares the joint probabilities of two literal answer openings. The weakest
+   qualifying recipe gets one held-out check. A lost control lead fails it.
+   The written instruction gets its own score, and you can require a margin over
+   that score. These small checks are specific to your examples. Base models
+   support raw continuations. Calibration requires a chat model.
+
+**Save setup** exports just the inputs. **Open setup** in the live workspace
+accepts either those inputs or a report, and waits for you to run it. **Save
+JSON** includes the model identity and measurements. **Save HTML** and **Save
+blind review** create self-contained reports. Both contain the prompts, recipes
+and answers, even while labels are hidden. Review the contents before sharing.
+The Python edition’s `drowse experiment report` command reads these JSON reports
+in versions with Compare support. Devices and model formats can give different
+results.
+
 ## The dashboard
 
 A first visit opens the models page, where you can write a first message while the
@@ -28,7 +66,8 @@ conversation, and a switch in the header changes between them at any time.
 
 ### Simple
 
-Three pages: **Chat**, **Loom** and **Circuits**.
+Start in **Chat**, **Loom** or **Circuits**. Choose **Compare replies** from
+the menu to open a separate experiment and keep your chat draft.
 
 - **Press a word** the model wrote to look inside it: what it could have written
   instead, how each layer leaned, the neurons that pushed it and the earlier words
@@ -43,8 +82,8 @@ Three pages: **Chat**, **Loom** and **Circuits**.
 
 ### Technical
 
-The header holds six rooms: **Workbench**, **Units**, **Lens**, **Probes**,
-**Artifacts** and **Model**, and its search (⌘K) finds any room, tool or kind of
+The header links to **Workbench**, **Compare**, **Units**, **Lens**, **Probes**,
+**Artifacts** and **Model**. Its search (⌘K) finds any room, tool or kind of
 steering by what it does ("steer a neuron"). The workbench is where you talk to
 the model: the thread (the path you are on through the conversation, and your
 earlier chats), the page (the conversation, or the loom: every turn as a node in a

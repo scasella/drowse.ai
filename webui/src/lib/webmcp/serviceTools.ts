@@ -1,3 +1,4 @@
+import { validateStudy } from "../compare/compareSpec";
 import { createWitnessTools } from "./witnessTools";
 import type { RuntimeCapabilityOperation, RuntimeClient, RuntimeProgressEvent } from "../runtime/contracts";
 import type {
@@ -219,6 +220,60 @@ function tool(options: ToolOptions): AppTool {
   };
 }
 
+function studyTools(): AppTool[] {
+  const nonblank = (label: string, limit: number): InputSchema => ({ ...text(label, limit), minLength: 1 });
+  const instruction = nullable(nonblank("A separate written instruction prepended to the user prompt for the instruction-only control.", 2048));
+  const caseSchema = objectSchema({
+    split: choices("tune", "holdout"), kind: choices("target", "preserve"),
+    prompt: nonblank("Unique user prompt.", 4096),
+    preferred: nonblank("Literal preferred answer opening, including any leading space.", 256),
+    other: nonblank("One competing literal opening. Neither opening can be a prefix of the other.", 256),
+  }, ["split", "kind", "prompt", "preferred", "other"]);
+  function study(method: "compare" | "calibrate", { name }: { name: string }, description: string, inputSchema: InputSchema) {
+    return tool({ name, description, inputSchema, group: "analysis", services: ["verify." + method],
+      available: ctx => !ctx.runtime?.verify?.[method] ? "This model runtime has no paired experiments."
+        : method === "calibrate" && ctx.session?.is_base_model ? "Calibration needs a chat model." : null,
+      execute(input, ctx) {
+        ctx.signal.throwIfAborted();
+        ctx.assertWorkspaceIdle?.();
+        const api = runtime(ctx).verify!;
+        let setup;
+        try { setup = validateStudy(request(input)); }
+        catch (error) { throw new ToolError("invalid_input", error instanceof Error ? error.message : "Invalid settings."); }
+        // Each job owns one worker request. Cancellation stops only that
+        // experiment. A tab reload never automatically re-runs a model experiment.
+        return ctx.jobs.start(method, async ({ progress, signal }) => {
+          signal.throwIfAborted();
+          const update = (message: string) => progress({ message });
+          if (setup.mode === "replies") return api.compare!(setup.spec, update, signal);
+          return api.calibrate!(setup.spec, update, signal);
+        }, { requestId: input.request_id as string | undefined, cancellable: true });
+      },
+    });
+  }
+  return [
+    study("compare", { name: "drowse_compare_replies" },
+      "Start a cancellable job comparing original, steered and/or instructed replies to one fresh prompt. Supply steering or instruction or both. No chat edits. Read drowse_get_job for progress and the final per-token probabilities on identical answer prefixes.",
+      objectSchema({
+        prompt: nonblank("One standalone user prompt or raw continuation.", 8192), instruction,
+        steering: nullable(nonblank("Complete Drowse expression using fitted directions, without a role override.", 4096)),
+        max_tokens: integer(1, 128), temperature: { type: "number", minimum: 0, maximum: 2 },
+        seed: integer(0, 2147483647), raw: flag,
+        trace: { ...choices("off", "bands", "layers"), description: "Rescore the same steered answer with each depth band or layer omitted in turn. Requires steering." },
+      }, ["prompt"])),
+    study("calibrate", { name: "drowse_calibrate_steering" },
+      "Start a cancellable strength search with target and preserve cases in each split. Uses joint probabilities of two answer openings. Only the selected recipe reaches held-out prompts. Read drowse_get_job for the grid and outcome. Does not apply a recipe.",
+      objectSchema({
+        selector: nonblank("One fitted push selector without a strength.", 1024),
+        cases: { type: "array", minItems: 4, maxItems: 64, items: caseSchema },
+        instruction, scan_bands: flag, alphas: { type: "array", minItems: 1, maxItems: 16, items: number },
+        min_gain: { type: "number", minimum: Number.MIN_VALUE, maximum: 1, description: "Minimum mean target gain in probability units. Default 0.05." },
+        min_advantage: nullable({ type: "number", minimum: Number.MIN_VALUE, maximum: 1, description: "Require this much more mean gain than prompting on both splits. Requires instruction." }),
+        max_drop: { type: "number", minimum: 0, maximum: 1, description: "Largest allowed loss on any control. Default 0.03. A lost lead always fails." },
+      }, ["selector", "cases"])),
+  ];
+}
+
 function platonicTools(): AppTool[] {
   const available = (ctx: ToolContext) => ctx.runtime?.platonic
     ? null : "Model transfer unavailable.";
@@ -261,6 +316,7 @@ function platonicTools(): AppTool[] {
 
 export function createServiceTools(revision?: () => string): AppTool[] {
   return [
+    ...studyTools(),
     ...platonicTools(),
     tool({ name: "drowse_compile_probe", group: "artifacts", services: ["compiler.distill"], readOnly: true,
       available: ctx => ctx.runtime?.compiler ? null : "This runtime cannot distill probes.",

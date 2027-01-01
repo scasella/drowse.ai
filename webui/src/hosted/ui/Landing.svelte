@@ -250,7 +250,7 @@
     <section class="example" aria-labelledby="example-title">
       <div class="section-intro">
         <h2 id="example-title" use:comes={WRITTEN}>See inside your model.</h2>
-        <p class="section-description" use:comes>Run a language model on your device. See what it expected at every word and how its replies change when you change what happens inside it.</p>
+        <p class="section-description" use:comes>Run a language model on your device. See what it expected at every word and how its replies change when you change what happens inside it. <a href={withBase("/compare/")}>Try a blind comparison <span aria-hidden="true">→</span></a></p>
       </div>
       <figure class="reading" aria-labelledby="reading-title" bind:this={figure} bind:clientWidth={across} bind:clientHeight={high}>
         {#if Light && laid}<Light {...laid} {flows} />{/if}

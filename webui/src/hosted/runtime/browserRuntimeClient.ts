@@ -83,9 +83,12 @@ export class WorkerRpcTransport {
     options: {
       timeoutMs?: number;
       onProgress?: (event: RuntimeProgressEvent) => void;
+      studySignal?: AbortSignal;
     } = {},
   ): Promise<T> {
     if (this.closed) return Promise.reject(this.closedBy);
+    const signal = options.studySignal;
+    if (signal?.aborted) return Promise.reject(signal.reason);
     const requestId = `rpc-${this.nextRequestId++}`;
     const request = {
       protocolVersion: RUNTIME_PROTOCOL_VERSION,
@@ -93,7 +96,7 @@ export class WorkerRpcTransport {
       command,
       payload,
     } as WorkerRequest;
-    return new Promise<T>((resolve, reject) => {
+    const pending = new Promise<T>((resolve, reject) => {
       const timeoutMs = options.timeoutMs ?? commandTimeoutMs(
         command,
         this.requestTimeoutMs,
@@ -119,6 +122,13 @@ export class WorkerRpcTransport {
         reject(error instanceof Error ? error : new Error(String(error)));
       }
     });
+    if (!signal) return pending;
+    // Never clone an AbortSignal into the worker. Address only this RPC,
+    // and wait for the worker to release its GPU buffers before settling.
+    const cancel = () => { void this.call("cancel_study", { requestId }).catch(() => {}); };
+    signal.addEventListener("abort", cancel, { once: true });
+    if (signal.aborted) cancel();
+    return pending.finally(() => signal.removeEventListener("abort", cancel));
   }
 
   subscribe(listener: (event: WorkerEventEnvelope) => void): () => void {
@@ -570,6 +580,17 @@ function serviceProxy<T extends object>(
       if (typeof property !== "string") return undefined;
       if (!isRuntimeServiceMethod(service, property)) return undefined;
       return (...rawArgs: unknown[]) => {
+        if (service === "verify" && (property === "compare" || property === "calibrate")) {
+          const [body, progress, signal] = rawArgs;
+          return transport.call("request", { service, method: property, args: [body] }, {
+            studySignal: signal as AbortSignal | undefined,
+            timeoutMs: 15 * 60_000,
+            onProgress: ({ data }) => {
+              if (typeof progress === "function" && data && typeof data === "object" &&
+                "step" in data && typeof data.step === "string") progress(data.step);
+            },
+          });
+        }
         const callbacks = rawArgs.filter(
           (arg): arg is (event: RuntimeProgressEvent) => void => typeof arg === "function",
         );

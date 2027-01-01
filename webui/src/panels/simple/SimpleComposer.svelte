@@ -4,6 +4,7 @@
   import { tick, type Snippet } from "svelte";
   import { Icon, Pane, expand } from "@stdlogits/logprob";
   import { chips as chipsOf } from "../../lib/simple/recipe";
+  import { studyJob } from "../../lib/stores/compare.svelte";
   import { genStatus } from "../../lib/stores/chat.svelte";
   import { patchSessionDefaults, samplingState, setSampling } from "../../lib/stores/sampling.svelte";
   import { sessionState } from "../../lib/stores/session.svelte";
@@ -32,7 +33,7 @@
   const thinking = $derived(Boolean(samplingState.thinking));
   const chips = $derived(chipsOf(steerRack.entries, steerRack.subspaceAlong, sessionState.info?.architecture ?? null));
   const steering = $derived(chips.length + (steerRack.readOnlyRecipe ? 1 : 0));
-  const ready = $derived(value.trim().length > 0);
+  const ready = $derived(!studyJob.mode && value.trim().length > 0);
 
   function fit(): void {
     if (!field) return;
@@ -51,6 +52,7 @@
   function send(event?: Event): void {
     event?.preventDefault();
     if (genStatus.active) { onstop(); return; }
+    if (studyJob.mode) return;
     const text = value.trim();
     if (!text) return;
     const box = field.getBoundingClientRect();

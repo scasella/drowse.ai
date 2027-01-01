@@ -24,7 +24,7 @@ for (const path of ["/", "/credits", "/app?layoutFixture=setup", "compact"]) {
     // (The homepage says the name itself, large.)
     const named = path !== "/";
     // A first visit has no chats or models to go between, so its header has no places.
-    const destinations = site ? ["Models", "Credits", "Contribute"] : path === "compact" ? ["Chats", "Models"] : [];
+    const destinations = site ? ["Models", "Compare", "Credits", "Contribute"] : path === "compact" ? ["Chats", "Models"] : [];
     const menu = header.getByRole("button", { name: "Menu", exact: true });
     for (const width of [1440, 800, 761, 721, 600, 481, 480, 468, 431, 390, 375, 320, 390, 600, 1440]) {
       await page.setViewportSize({ width, height: 900 });
@@ -83,7 +83,7 @@ test("the public pages' links are reachable at the width where the header turns 
   const header = page.locator(".page-header");
   if (await header.getByRole("navigation", { name: "Primary navigation" }).isVisible()) return;
   await header.getByRole("button", { name: "Menu", exact: true }).click();
-  await expect(header.getByRole("menuitem")).toHaveText(["Models", "Credits", "Contribute", "Settings"]);
+  await expect(header.getByRole("menuitem")).toHaveText(["Models", "Compare", "Credits", "Contribute", "Settings"]);
 });
 
 test("the menu closes the header on its inline end in both directions", async ({ page }, testInfo) => {

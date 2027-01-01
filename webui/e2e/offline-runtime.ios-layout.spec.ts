@@ -2,7 +2,7 @@ import { expect, type Page, type Worker } from "@playwright/test";
 import { test } from "./origin-outage-fixture";
 import { readdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import ts from "typescript";
+import { build } from "vite";
 
 test("first-visit model setup caches the engine for a fresh worker during an origin outage", async ({ page, context, outageOrigin, browserName }) => {
   test.setTimeout(180_000);
@@ -32,15 +32,21 @@ test("first-visit model setup caches the engine for a fresh worker during an ori
   }).toBe(true);
   expect(await page.evaluate(async url => Boolean(await caches.match(url)), engineUrl)).toBe(false);
   expect(await page.evaluate(async url => Boolean(await caches.match(url)), wasmUrl)).toBe(false);
-  const { outputText } = ts.transpileModule(
-    await readFile(resolve("src/hosted/runtime/offlineRuntimeAssets.ts"), "utf8"),
-    { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
-  );
+  // Bundle the production entry and its base-path helpers exactly as a browser
+  // module. A single-file CommonJS transpile leaves require() and import.meta.env.
+  const built = await build({
+    configFile: false, logLevel: "error", publicDir: false,
+    build: {
+      write: false,
+      lib: { entry: resolve("src/hosted/runtime/offlineRuntimeAssets.ts"), formats: ["iife"], name: "OfflineRuntime" },
+    },
+  });
+  const chunk = [built].flat().flatMap(result => result.output).find(o => o.type === "chunk");
+  if (!chunk || chunk.type !== "chunk") throw new Error("No offline runtime module");
   await page.evaluate(async source => {
-    const exports: { cacheOfflineRuntimeAssets?: () => Promise<void> } = {};
-    new Function("exports", source)(exports);
-    await exports.cacheOfflineRuntimeAssets!();
-  }, outputText);
+    const module = new Function(source + "\nreturn OfflineRuntime;")();
+    await module.cacheOfflineRuntimeAssets();
+  }, chunk.code);
 
   async function startWorker(target: Page) {
     const started = target.waitForEvent("worker", { timeout: 15_000 });
@@ -75,4 +81,15 @@ test("first-visit model setup caches the engine for a fresh worker during an ori
   await offlinePage.waitForLoadState("load");
   expect(await offlinePage.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
   await importEngine(await startWorker(offlinePage));
+  // Compare and its offline export need the same on-demand guarantee as the engine.
+  const manifest = JSON.parse(await readFile(resolve("dist-hosted/runtime-assets.json"), "utf8"));
+  const compare: string[] = manifest.assets.filter((url: string) => /(?:CompareRoom|compareViewer)-/.test(url));
+  expect(compare.some(url => url.includes("compareViewer-"))).toBe(true);
+  expect(compare.some(url => url.includes("CompareRoom-"))).toBe(true);
+  for (const asset of compare) {
+    expect(await offlinePage.evaluate(async path => {
+      const response = await fetch(path);
+      return response.ok && (await response.text()).length > 0;
+    }, asset)).toBe(true);
+  }
 });

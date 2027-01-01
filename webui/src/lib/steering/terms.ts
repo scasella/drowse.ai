@@ -201,9 +201,9 @@ export interface Dial {
  *  atom acts at each of its layers with the same budget (``UNIT_PUSH_ALPHA``); a unit's removal
  *  runs from none of it to all of it (the one unit rule refuses a negative one). */
 export function strengthDial(name: string, entry: SteerEntry, subspaceAlong: number): Dial {
-  if (entry.mode === "subspace") return { value: entry.along ?? subspaceAlong, min: -2, max: 2, step: 0.05, shared: entry.along === undefined };
-  if (entry.mode === "projection") return { value: entry.alpha, min: -2, max: 2, step: 0.05, shared: false };
-  if (entry.mode === "manifold") return { value: entry.blend, min: 0, max: 1, step: 0.05, shared: false };
+  if (entry.mode === "subspace") return { value: entry.along ?? subspaceAlong, min: -2, max: 2, step: 0.01, shared: entry.along === undefined };
+  if (entry.mode === "projection") return { value: entry.alpha, min: -2, max: 2, step: 0.01, shared: false };
+  if (entry.mode === "manifold") return { value: entry.blend, min: 0, max: 1, step: 0.01, shared: false };
   if (entry.mode === "unit") {
     return entry.ablate ? { value: entry.alpha, min: 0, max: 1, step: 0.05, shared: false }
       : { value: entry.alpha, min: -UNIT_PUSH_MAX, max: UNIT_PUSH_MAX, step: 0.1, shared: false };

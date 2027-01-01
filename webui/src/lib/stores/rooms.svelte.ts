@@ -11,10 +11,11 @@ import { getRuntimeClient } from "../runtime/registry";
 import { unitReadsAvailable } from "../runtime/contracts";
 import { drawerAvailability } from "../runtime/ui-capabilities";
 
-export type Room = "workbench" | "units" | "lens" | "probes" | "artifacts" | "model";
+export type Room = "workbench" | "compare" | "units" | "lens" | "probes" | "artifacts" | "model";
 
 export const ROOMS: readonly { value: Room; label: string }[] = [
   { value: "workbench", label: "Workbench" },
+  { value: "compare", label: "Compare" },
   { value: "units", label: "Units" },
   { value: "lens", label: "Lens" },
   { value: "probes", label: "Probes" },
@@ -34,7 +35,9 @@ export interface RoomSection {
 
 /** The rooms this runtime has: Units needs a runtime that reads units (``unitReadsAvailable``). */
 export function shownRooms(): readonly { value: Room; label: string }[] {
-  return ROOMS.filter(room => room.value !== "units" || unitReadsAvailable(getRuntimeClient()));
+  const client = getRuntimeClient();
+  return ROOMS.filter(room => (room.value !== "units" || unitReadsAvailable(client))
+    && (room.value !== "compare" || !!client.verify?.compare));
 }
 
 /** Each room's sections, in display order. A section's value is unique across rooms (an agent's
@@ -43,6 +46,10 @@ export function shownRooms(): readonly { value: Room; label: string }[] {
  *  and ``health`` are the two runtimes' model views (browser and HTTP); a room shows the one this
  *  runtime has (``sectionShown``). */
 export const ROOM_SECTIONS: Partial<Record<Room, readonly RoomSection[]>> = {
+  compare: [
+    { value: "replies", label: "Replies", drawer: null, does: "Compare replies token by token", keywords: "blind prompt versus steering odds baseline" },
+    { value: "calibrate", label: "Find strength", drawer: null, does: "Find a steering strength", keywords: "calibrate layer sweep held out preserve controls" },
+  ],
   artifacts: [
     { value: "units", label: "Units", drawer: null, does: "Fetch the unit catalog", keywords: "neuron-lens labels neurons heads catalog units" },
     { value: "lenses", label: "Lenses", drawer: null, does: "Fit or fetch a lens", keywords: "fit a lens fetch a lens jacobian j-lens r-lens s-lens sources" },
@@ -66,6 +73,8 @@ export const ROOM_SECTIONS: Partial<Record<Room, readonly RoomSection[]>> = {
  *  catalog, which needs a runtime that reads units. */
 export function sectionShown(row: RoomSection): boolean {
   const client = getRuntimeClient();
+  if (row.value === "replies") return !!client.verify?.compare;
+  if (row.value === "calibrate") return !!client.verify?.calibrate;
   if (row.value === "compile") return !!client.compiler;
   if (row.drawer === null) return row.value !== "units" || unitReadsAvailable(client);
   if (client.mode === "http" && row.drawer === "local_runtime") return false;
@@ -99,7 +108,7 @@ function isRoom(value: string): value is Room {
 
 function parse(hash: string): { room: Room; section: string | null } {
   const [room = "", section = ""] = hash.replace(/^#\/?/, "").split("/");
-  if (!isRoom(room)) return { room: "workbench", section: null };
+  if (!isRoom(room) || (room === "compare" && !getRuntimeClient().verify?.compare)) return { room: "workbench", section: null };
   const known = ROOM_SECTIONS[room]?.some(row => row.value === section);
   return { room, section: known ? section : null };
 }
@@ -111,6 +120,7 @@ function hashFor(room: Room, section: string | null): string {
 
 /** Goes to a room (and section), carrying in-memory params a hosted drawer reads. */
 export function goto(room: Room, section: string | null = null, params: unknown = null): void {
+  if (room === "compare" && !getRuntimeClient().verify?.compare) room = "workbench";
   route.room = room;
   route.section = section;
   route.params = params;

@@ -14,6 +14,10 @@
 // activity, unsteered and steered; unit top and read), and the requests melatonin refuses (live
 // lens). Needs the models on disk and a WebGPU adapter; it is not part of CI.
 //
+// --compare uses just the model and required core pack. It runs Compare,
+// replays a one-layer omission against the base path, checks session isolation
+// and (on chat models) calibrates the bundled example.
+//
 // --fit FOLDER --fit-out DIR fits a manifold folder's corpus (FOLDER/manifold.json and its
 // nodes/*.json, e.g. one of browser-runtime/release-inputs/core-manifolds) in the app instead: the
 // backend's `manifolds.fit` as local/NAME over a real activation spool, writing each model's
@@ -194,6 +198,7 @@ try {
         maxTokens: options.maxTokens,
         prompt: options.prompt,
         expressions: options.expressions,
+        compare: options.compare,
         onlyExpressions: options.only,
         probes: options.probes,
         envelopes: options.envelopes,
@@ -203,6 +208,10 @@ try {
       result = { model: model.id, error: String(error?.message ?? error).slice(0, 600) };
     }
     report.models.push(result);
+    if (options.compare && !result.error) {
+      console.log(`${model.id} · ${result.comparison.replies.length} replies · ${result.comparison.effects.length} groups · calibration ${result.calibration?.outcome ?? "not applicable"} · ${result.elapsedMs} ms`);
+      continue;
+    }
     print(result);
     if (result.error || !result.unsteered?.ok || !result.steered?.some((item) => item.ok && item.differs)) failed = true;
     // A fork keeps its prefix and lands on its alternative; the spanned submit runs; on a model
@@ -338,7 +347,7 @@ async function serveFile(request, response, path) {
 function parseArguments(argv) {
   const parsed = {
     spec: null, catalog: CATALOG_PATH, models: [], expressions: [], out: null, channel: "chromium", compile: false, only: false, probes: [],
-    envelopes: false, manifolds: [],
+    envelopes: false, compare: false, manifolds: [],
     fit: null, fitOut: null,
     timeoutMs: 1_200_000, maxTokens: 24, prompt: "Write one sentence about the sea.",
   };
@@ -349,6 +358,7 @@ function parseArguments(argv) {
     else if (flag === "--catalog") parsed.catalog = resolve(value);
     else if (flag === "--model") parsed.models.push(value);
     else if (flag === "--expression") parsed.expressions.push(value);
+    else if (flag === "--compare") { parsed.compare = true; index -= 1; }
     else if (flag === "--only") {
       parsed.only = true;
       index -= 1;
@@ -376,8 +386,9 @@ function parseArguments(argv) {
     index += 1;
   }
   if ((parsed.fit === null) !== (parsed.fitOut === null)) throw new Error("--fit and --fit-out go together");
+  if (parsed.compare && (parsed.compile || parsed.fit)) throw new Error("Choose only one app check mode.");
   if (!parsed.spec) {
-    throw new Error("usage: melatonin-app-check.mjs --spec RELEASE_SPEC.json [--catalog CATALOG.json] [--model ID]... [--expression EXPR]... [--out FILE]");
+    throw new Error("usage: melatonin-app-check.mjs --spec RELEASE_SPEC.json [--catalog CATALOG.json] [--model ID]... [--expression EXPR]... [--compare] [--out FILE]");
   }
   return parsed;
 }

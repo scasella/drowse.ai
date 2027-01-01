@@ -57,11 +57,21 @@ test("every room of the populated workbench meets automated WCAG checks", async 
   await sendMessage(page, "Create inspectable context");
   for (const theme of ["Light", "Dark"]) {
     await setAppearance(page, theme);
-    for (const room of ["Workbench", "Units", "Lens", "Probes", "Artifacts", "Model"]) {
+    for (const room of ["Workbench", "Compare", "Units", "Lens", "Probes", "Artifacts", "Model"]) {
       await selectRoom(page, room);
       await expectAccessible(page, "main");
     }
   }
+});
+
+test("the recorded Compare experiment meets automated WCAG checks", async ({ page }) => {
+  await page.goto("/compare/");
+  await expect(page.getByRole("button", { name: "Choose A" })).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole("button", { name: "Choose A" }).click();
+  await expectAccessible(page);
+  await page.getByRole("button", { name: "Find strength", exact: true }).click();
+  await expectAccessible(page);
 });
 
 test("every Menu dialog meets automated WCAG checks", async ({ page }) => {

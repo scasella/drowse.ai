@@ -22,6 +22,7 @@ export interface SequenceScoringRequest {
   readonly cuts: readonly number[];
   readonly hookProgram: CompiledMelatoninSteering | null;
   readonly signal?: AbortSignal;
+  readonly onSequence?: (index: number) => void;
 }
 
 /** Each sequence's log-probabilities of its tokens from its cut on. */
@@ -56,6 +57,8 @@ export async function scoreSequences(
     const hooks = steering === null ? undefined : steering.hooks as unknown as PreparedHookProgram;
     const out: number[][] = [];
     for (const [index, sequence] of request.sequences.entries()) {
+      request.signal?.throwIfAborted();
+      request.onSequence?.(index);
       out.push(await scoreOne(engine, sequence, request.cuts[index], hooks, request.signal));
     }
     return out;

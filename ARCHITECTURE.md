@@ -472,6 +472,48 @@ The dashboard calls the `verify`, `witness`, `compiler` and `platonic` services 
   a variant. Circuit transfer matches heads and OV neurons by depth and response profile,
   then tests joint ablation against random circuits on separate contrasts.
 
+### Compare in the browser
+
+Three tools informed the workflow. [Arena](https://arena.ai/how-it-works)
+reveals identities after a blind vote.
+[Neuronpedia](https://docs.neuronpedia.org/circuit-tracing/steer-graphs)
+lets a reader adjust a feature and see how the output changes.
+[Promptfoo](https://www.promptfoo.dev/docs/configuration/outputs/) supports
+side-by-side comparisons and export. Compare connects these steps for one
+model. A private choice leads to the exact token probabilities, a layer
+intervention and a reusable setup.
+
+`verify.compare` and `verify.calibrate` are model requests. Admission reserves the
+GPU before a request enters the worker queue. `cancel_study` addresses the
+specific request ID, including a request that has not started yet. The client
+waits for completion or cleanup. No study appends to the Loom, changes its
+system prompt or reuses its KV prefix. The room keeps results in memory until
+the model closes or another run replaces them. The user can explicitly apply a
+recipe to the workbench.
+
+`browserCompare.ts` uses normal melatonin sampling and a private session per
+generation. Each distinct answer is replayed under every condition with the same
+answer prefix. The full next-token distributions give the rank, probability,
+entropy and KL relative to the original model. Only reduced rows cross the worker
+boundary. A depth trace replays just the steered answer, masking the specified
+writes in `PreparedSteering` while retaining reads and the other controls.
+Stateful programs step one token at a time.
+
+`browserCalibrate.ts` preflights both sets for duplicate rendered prompts and
+ambiguous answer prefixes. `scoreSequences` adds the log probabilities of each
+opening. The probability reported for the preferred opening is normalized over
+that pair. Only tuning scores enter selection. The tie breakers are absolute
+strength, number of layers, mean gain and input order. Only the chosen recipe
+reaches the held-out check, alongside the original and any written instruction.
+
+`scripts/compare-viewer.mjs` builds the same result panels into a standalone
+HTML export and the public `/compare/` example. The model, browser stores and
+runtime client stay outside that bundle. The example opens saved JSON on the
+device. `readReport.ts` checks the columns, indices and dimensions that the
+viewer consumes. These documents record results without a witness attestation.
+The live room’s **Open setup** ignores measurements and only loads validated
+inputs. Neither action launches inference.
+
 ### Witness files and offline verification
 
 The browser exports `<digest>.drowse-witness.json`, a JSON object with `bundle_sha256`

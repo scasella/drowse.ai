@@ -41,7 +41,7 @@ try {
   // The site header: the name is the mark and always leads home; pages are links; one way in; the theme beside it.
   const site = render(SiteHeader, { props: { current: "credits" } }).body;
   assert.match(site, /<a class="page-brand[^"]*" href="\/" aria-label="Drowse home"[^>]*>drowse<\/a>/);
-  for (const [href, label] of [["/app?choose=1", "Models"], ["/credits", "Credits"], ["/contribute", "Contribute"]]) {
+  for (const [href, label] of [["/app?choose=1", "Models"], ["/compare/", "Compare"], ["/credits", "Credits"], ["/contribute", "Contribute"]]) {
     assert.match(site, new RegExp(`href="${href.replace("?", "\\?")}"[^>]*>${label}</a>`), `${label} is a link`);
   }
   assert.match(site, /href="\/credits" aria-current="page"/, "the current page is marked");

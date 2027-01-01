@@ -252,7 +252,7 @@ export class HostedRuntimeWorker {
     readAhead: () => this.checkedCapabilities?.signals.appleMobile === true ? null : this.modelBackend.readAhead?.() ?? null,
     turn: (signal, work) => this.turn(signal, work),
     busy: () => this.snapshot.lifecycle !== "ready" || this.admittedGenerationRequestId !== null ||
-      this.admittedFittingRequestId !== null || this.admittedDownloadRequestId !== null ||
+      this.study !== null || this.admittedFittingRequestId !== null || this.admittedDownloadRequestId !== null ||
       this.activeBackendRequestSettled !== null,
   });
   /** Whether lens files a word's reading needs are not on the device: it waits for them. */
@@ -270,6 +270,7 @@ export class HostedRuntimeWorker {
    *  the next one while this one's rate is still being written down: the next one then waits. */
   private settlingGenerationRequestId: string | null = null;
   private admittedFittingRequestId: string | null = null;
+  private study: { requestId: string; controller: AbortController } | null = null;
   private cancelAdmittedFitting = false;
   private activeDownloadSettled: Promise<void> | null = null;
   private resolveActiveDownload: (() => void) | null = null;
@@ -350,6 +351,7 @@ export class HostedRuntimeWorker {
         request.command === "clear";
       if (destructiveRuntimeCommand) {
         this.activeBackendLoadController?.abort();
+        this.study?.controller.abort();
         this.activeBackendRequestController?.abort();
         this.lensPreparation.cancel();
         if (this.admittedGenerationRequestId !== null) {
@@ -361,7 +363,7 @@ export class HostedRuntimeWorker {
       }
       if (
         request.command === "stop" || request.command === "cancel" ||
-        request.command === "cancel_fitting"
+        request.command === "cancel_fitting" || request.command === "cancel_study"
       ) {
         void this.handle(request);
         return;
@@ -382,7 +384,20 @@ export class HostedRuntimeWorker {
         this.admittedDownloadRequestId = request.requestId;
         this.lensPreparation.pause();
       }
-      if (request.command === "submit" || request.command === "generate") {
+      const studyRequest = request.command === "request" && isStudy(request.payload);
+      const fittingRequest = request.command === "request" && isFittingLifecycleRequest(request.payload);
+      const generationRequest = request.command === "submit" || request.command === "generate";
+      if ((studyRequest && (this.study || this.admittedFittingRequestId || this.admittedGenerationRequestId)) ||
+          (this.study && (generationRequest || fittingRequest))) {
+        this.error(request.requestId, runtimeFailure("RUNTIME_IN_USE", "Wait for the current model task to finish", true, 409));
+        return;
+      }
+      if (studyRequest) {
+        this.study = { requestId: request.requestId, controller: new AbortController() };
+        this.lensPreparation.pause();
+        this.readOnTurn += 1;
+      }
+      if (generationRequest) {
         if (
           this.admittedGenerationRequestId !== null &&
           this.admittedGenerationRequestId !== this.settlingGenerationRequestId
@@ -402,8 +417,6 @@ export class HostedRuntimeWorker {
         this.lensPreparation.pause();
         this.readOnTurn += 1;
       }
-      const fittingRequest = request.command === "request" &&
-        isFittingLifecycleRequest(request.payload);
       if (fittingRequest) {
         if (this.admittedFittingRequestId !== null) {
           this.error(request.requestId, runtimeFailure(
@@ -456,7 +469,7 @@ export class HostedRuntimeWorker {
       }
       if (
         isSteeringValidationRequest(request) && this.loadedSelection !== null &&
-        (this.admittedGenerationRequestId !== null || this.admittedFittingRequestId !== null)
+        (this.admittedGenerationRequestId !== null || this.admittedFittingRequestId !== null || this.study !== null)
       ) {
         // drowse's session_lock_or_busy: a validation is worthless once stale, so while a
         // generation or fit holds the model it answers now (in-band, or 409) instead of
@@ -491,9 +504,10 @@ export class HostedRuntimeWorker {
       const queued = this.enqueue(request);
       if (
         request.command === "download" || request.command === "download_pack" ||
-        request.command === "submit" || request.command === "generate" || fittingRequest
+        generationRequest || fittingRequest || studyRequest
       ) {
         this.commandQueue = queued.finally(() => {
+          if (this.study?.requestId === request.requestId) this.study = null;
           if (this.admittedDownloadRequestId === request.requestId) {
             this.admittedDownloadRequestId = null;
             this.cancelAdmittedDownload = false;
@@ -806,6 +820,10 @@ export class HostedRuntimeWorker {
           return;
         case "cancel":
           await this.handleCancel(request.requestId);
+          return;
+        case "cancel_study":
+          if (this.study?.requestId === request.payload.requestId) this.study.controller.abort();
+          this.success(request.requestId, undefined);
           return;
         case "cancel_fitting":
           await this.handleFittingCancel(request.requestId);
@@ -2899,7 +2917,8 @@ export class HostedRuntimeWorker {
         409,
       );
     }
-    const controller = new AbortController();
+    const controller = isStudy(request) && this.study ? this.study.controller : new AbortController();
+    if (controller.signal.aborted) throw runtimeFailure("MODEL_REQUEST_CANCELLED", "Experiment stopped", true, 499);
     const settled = deferredVoid();
     this.activeBackendRequestController = controller;
     this.activeBackendRequestSettled = settled.promise;
@@ -3404,6 +3423,10 @@ function sessionIdentityFor(
   };
 }
 
+function isStudy(request: RuntimeServiceRequest): boolean {
+  return request.service === "verify" && (request.method === "compare" || request.method === "calibrate");
+}
+
 function validRequest(value: unknown): value is WorkerRequest {
   if (!value || typeof value !== "object") return false;
   const record = value as Record<string, unknown>;
@@ -3426,8 +3449,9 @@ function validRequest(value: unknown): value is WorkerRequest {
     case "unload":
     case "takeover":
       return payload === undefined;
+    case "cancel_study":
     case "stop":
-      return payload === undefined || (isRecord(payload) &&
+      return (record.command === "stop" && payload === undefined) || (isRecord(payload) &&
         Object.keys(payload).every((key) => key === "requestId") &&
         typeof payload.requestId === "string" && payload.requestId.length > 0 && payload.requestId.length <= 128);
     case "catalog":
@@ -3487,7 +3511,7 @@ function requestIdFrom(value: unknown): string | null {
 }
 
 const COMMANDS = new Set([
-  "check", "catalog", "download", "download_pack", "cancel", "cancel_fitting", "delete", "clear", "persist",
+  "check", "catalog", "download", "download_pack", "cancel", "cancel_fitting", "cancel_study", "delete", "clear", "persist",
   "storage", "holdings", "load", "unload", "takeover", "request", "submit", "generate",
   "stop",
 ]);

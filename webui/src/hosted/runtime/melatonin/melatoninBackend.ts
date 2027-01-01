@@ -27,6 +27,11 @@ import { distill } from "./browserCompiler";
 import { backfillProbe, divergence, ReflexRun } from "./browserReflex";
 import { exportAnchors, transfer, exportCircuit, transferCircuit } from "./browserPlatonic";
 import type { ResearchContext } from "./browserVerify";
+import { runComparison } from "./browserCompare";
+import { runCalibration } from "./browserCalibrate";
+import { melatoninFailure } from "./errors";
+import { requireStudy } from "./studyMetrics";
+import { validateStudy } from "../../../lib/compare/compareSpec";
 import { BrowserWitness } from "./browserWitness";
 import type { RuntimeProgressEvent, RuntimeServiceRequest } from "../../../lib/runtime/contracts";
 import type { WSGenerateRequest, WSServerMessage, WSSubmitRequest } from "../../../lib/types";
@@ -80,7 +85,7 @@ export type MelatoninBackendRuntime = Pick<
   | "renderPrompt" | "stopStrings" | "decode" | "tokenize" | "resetSession" | "forward" | "prepareSteering"
   | "capabilities" | "thinkingProfile" | "unitGates" | "prepareCaptureRows" | "capturePreparedRow" | "free"
   | "unembeddingRows"
-> & Partial<Pick<MelatoninRuntime, "context" | "model" | "settings" | "releasePrepared" | "modelConfig" | "contentSkipIds" | "capturePreparedPositions">>;
+> & Partial<Pick<MelatoninRuntime, "context" | "model" | "settings" | "releasePrepared" | "modelConfig" | "contentSkipIds" | "capturePreparedPositions" | "wordlessTokenIds">>;
 
 /** A fitting request's context on melatonin. */
 export type MelatoninAuthoringContext = BrowserManifoldFittingContext<CompiledMelatoninSteering>;
@@ -290,6 +295,34 @@ export class MelatoninBackend implements BrowserModelBackend {
           },
         };
         const [body,options] = request.args;
+        if (request.service === "verify" && (request.method === "compare" || request.method === "calibrate")) {
+          // Never enter the loom or witness journal. The result and masks are
+          // private to the request until the user explicitly saves a report.
+          const variant = load.variant, model = variant.runtimeIdentity.model;
+          const profile = variant.contextProfiles.find(p => p.contextTokens === load.contextTokens);
+          if (!profile) throw backendError("CONTEXT_UNAVAILABLE", "This model context is unavailable.");
+          const identity = {
+            model_id: model.sourceModel, n_layers: model.layerMap.length, backend: "webgpu",
+            fingerprint: variant.runtimeIdentitySha256, kv_policy_digest: profile.bindingSha256,
+            grammar_digest: model.chatTemplateSha256 ?? model.tokenizerConfigSha256,
+            dtype: model.weightFormat === "safetensors-f16" ? "f16" : "f32",
+            quantization: model.weightFormat === "safetensors-f16" ? "" : "q4f32_1",
+            drowse_version: this.options.drowseVersion,
+          };
+          let input;
+          try { input = validateStudy(body); }
+          catch (error) { requireStudy(false, (error as Error).message); }
+          try {
+            if (input.mode === "replies" && request.method === "compare") return await runComparison(ctx, input.spec, identity);
+            if (input.mode === "calibrate" && request.method === "calibrate") return await runCalibration(ctx, input.spec, identity);
+            requireStudy(false, "Select the matching experiment type.");
+          } catch (error) {
+            if (signal.aborted) throw Object.assign(new Error("Experiment stopped."), {
+              code: "MODEL_REQUEST_CANCELLED", status: 499, recoverable: true,
+            });
+            throw melatoninFailure(error, "STUDY_FAILED");
+          }
+        }
         if (request.service === "compiler" || request.service === "platonic") {
           emit();
           switch (request.service + "." + request.method) {

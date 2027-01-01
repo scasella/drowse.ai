@@ -16,6 +16,7 @@
   import SteerPicker from "./rack/SteerPicker.svelte";
   import {
     steerRack,
+    currentSteeringExpression,
     applyRecipe,
     retryRecipe,
     removeSteerEntry,
@@ -25,6 +26,9 @@
   import { closeTermEditor, openTermEditor, termOpen } from "../lib/stores/selection.svelte";
   import { sessionState } from "../lib/stores/session.svelte";
   import { unitMark, unitTermLabel } from "../lib/stores/units.svelte";
+  import { getComposerController } from "../lib/workspaceController";
+  import { openComparison, studyJob } from "../lib/stores/compare.svelte";
+  import { runtimeClient } from "../lib/runtime/client";
   import { rackEditQueued } from "../lib/stores/pending.svelte";
   import { steerPicker } from "../lib/stores/workbench.svelte";
   import { UnitLabels } from "../drawers/token/labels.svelte";
@@ -194,6 +198,10 @@
     {/if}
     </div>{/if}
     <button type="button" class="dw-add" aria-expanded={adding} onclick={toggleAdding}>+ Steer</button>
+    {#if runtimeClient.verify?.compare && currentSteeringExpression()}
+      <button class="dw-quiet" type="button" disabled={!!studyJob.mode}
+        onclick={() => openComparison({ kind: "rack", prompt: getComposerController()?.read().text })}>Compare</button>
+    {/if}
   </div>
 
   {#if open !== null && openEntry}

@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { runtimeClient } from "../lib/runtime/client";
+  import CompareStarters from "./workbench/CompareStarters.svelte";
+  import { studyJob } from "../lib/stores/compare.svelte";
   import { Switch, fadeIn } from "@stdlogits/logprob";
   import { chatViewSchema } from "../lib/interfaceSchemas";
   import { handover } from "../lib/handover.svelte";
@@ -510,7 +513,7 @@
   const hasText = $derived(input.trim() !== "");
   const appendSelected = $derived(generatedRole === null);
   const primaryDisabled = $derived(
-    !loomTree.loaded || !rolesValid || (!hasText && generatedRole === null),
+    !loomTree.loaded || !rolesValid || !!studyJob.mode || (!hasText && generatedRole === null),
   );
 
   const inputPlaceholder = $derived(
@@ -520,6 +523,7 @@
   const sendLabel = $derived(appendSelected ? "Add" : "Send");
 
   function doSend(): void {
+    if (studyJob.mode) return;
     const text = hasText ? input : "";
     const replaceSlot = consumePulledSlot();
     if (!text) {
@@ -1257,8 +1261,12 @@
     <div class="log-content" bind:this={logContentRef}>
     {#if chatLog.turns.length === 0}
       <div class="empty" in:fadeIn out:fadeOut>
-        <span class="dw-mark">{modelShort}</span>
-        <p class="meta">{sessionState.info?.is_base_model ? "Write the opening text below" : "Write the first message below"}</p>
+        {#if runtimeClient.verify?.compare && !sessionState.info?.is_base_model}
+          <CompareStarters />
+        {:else}
+          <span class="dw-mark">{modelShort}</span>
+          <p class="meta">{sessionState.info?.is_base_model ? "Write the opening text below" : "Write the first message below"}</p>
+        {/if}
       </div>
     {:else if twoColumns && !pinnedActive}
       <!-- An automatic comparison, one row a turn so each comparison sits beside the reply it

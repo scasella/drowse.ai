@@ -13,6 +13,7 @@ import { prerenderPages } from "./scripts/prerender-hosted.mjs";
 import { thirdPartyLicenseText } from "./scripts/third-party-licenses.mjs";
 import { drowseVersion } from "./scripts/repository.mjs";
 import { runtimeSeams } from "./runtime-seams";
+import { compareViewer } from "./scripts/compare-viewer.mjs";
 import { firstPaper, firstPetals } from "./src/hosted/daughter/first";
 
 const fromRoot = (path: string) => fileURLToPath(new URL(path, import.meta.url));
@@ -306,7 +307,7 @@ const offlineRuntimeAssets: Plugin = {
   enforce: "post",
   generateBundle(_, bundle) {
     const assets = Object.keys(bundle).filter(name =>
-      /^assets\/(?:(?:App|browser\.worker|fitting\.worker|registry|worker-inbox|runtime-shared|drowse-melatonin|melatoninBackend)-[^/]+\.(?:css|js)|(?:drowse_core_wasm_bg|melatonin_wasm_bg)-[^/]+\.wasm)$/u.test(name)
+      /^assets\/(?:(?:App|CompareRoom|_?compareViewer|compare\.svelte|compareSpec|commands|browser\.worker|fitting\.worker|registry|worker-inbox|runtime-shared|drowse-melatonin|melatoninBackend)-[^/]+\.(?:css|js)|(?:drowse_core_wasm_bg|melatonin_wasm_bg)-[^/]+\.wasm)$/u.test(name)
     ).sort();
     this.emitFile({
       type: "asset",
@@ -330,6 +331,7 @@ export default defineConfig({
     previewAppPage,
     notFoundPage,
     offlineRuntimeAssets,
+    compareViewer(sourceUrl),
     svelte({ configFile: fromRoot("./svelte.config.js") }),
     VitePWA({
       strategies: "generateSW",
@@ -404,6 +406,8 @@ export default defineConfig({
           "icons/drowse-512.png", "icons/drowse-maskable-512.png",
           // Daughter's page and what it needs, which few visits ask for.
           "assets/{daughter,mind.worker,interpreter.worker,closer.worker}-*", "assets/song-*.woff2", "icons/daughter-*.png",
+          // Compare is loaded with the workspace. The sample page needs no models.
+          "compare/**", "assets/{CompareRoom,compareViewer,_compareViewer,compare.svelte,compareSpec,commands}-*",
           "assets/App-*.css",
           "assets/App-*.js",
           "assets/browser.worker-*.js",
@@ -452,7 +456,7 @@ export default defineConfig({
           },
           {
             urlPattern:
-              /\/assets\/(?:(?:App|browser\.worker|fitting\.worker|registry|worker-inbox|runtime-shared|drowse-melatonin|melatoninBackend)-[^/]+\.(?:css|js)|(?:drowse_core_wasm_bg|melatonin_wasm_bg)-[^/]+\.wasm)$/,
+              /\/assets\/(?:(?:App|CompareRoom|_?compareViewer|compare\.svelte|compareSpec|commands|browser\.worker|fitting\.worker|registry|worker-inbox|runtime-shared|drowse-melatonin|melatoninBackend)-[^/]+\.(?:css|js)|(?:drowse_core_wasm_bg|melatonin_wasm_bg)-[^/]+\.wasm)$/,
             handler: "CacheFirst",
             options: {
               cacheName: "drowse-hosted-on-demand-assets-v1",

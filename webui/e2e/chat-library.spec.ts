@@ -261,7 +261,8 @@ test("model settings end with the versioned Drowse footer", async ({ page }) => 
   await expect(footer).toContainText("© 2026 Drowse Contributors");
   await expect(footer).toContainText("GNU AGPL v3 or later");
   await expect(footer.locator('a[href="/LICENSE"]')).toHaveCount(0);
-  await expect(footer.getByRole("link", { name: "Contribute" })).toHaveAttribute("href", "https://drowse.ai/contribute");
+  // This hosted build serves both pages under the same project base.
+  await expect(footer.getByRole("link", { name: "Contribute" })).toHaveAttribute("href", "/contribute");
   await expect(footer.getByRole("link", { name: "Credits" })).toHaveAttribute("href", "/credits");
   for (const theme of ["light", "dark"]) {
     await page.evaluate(async ({ url, theme }) => (await import(url)).setTheme(theme), { url: themeUrl, theme });

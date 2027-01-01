@@ -1018,8 +1018,10 @@ test("bottom conversation action clears the active path without deleting its bra
   await expect(confirm).toBeVisible();
   await confirm.click();
 
-  await expect(page.getByText("Write the first message below", { exact: true })).toBeVisible();
-  await expect(page.locator(".conversation-empty h2, .empty-mark, .starter-prompts")).toHaveCount(0);
+  const empty = page.getByRole("region", { name: "Try an experiment" });
+  await expect(empty.getByRole("heading", { name: "What changes a reply?" })).toBeVisible();
+  await expect(empty.getByText("Write a message below or open a comparison.")).toBeVisible();
+  await expect(page.locator(".empty-mark, .starter-prompts")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Clear conversation" })).toHaveCount(0);
 
   await openWorkspace(page, "Branches");

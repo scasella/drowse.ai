@@ -36,6 +36,7 @@ export interface PaletteCommand {
 
 const ROOM_KEYWORDS: Record<Room, string> = {
   workbench: "home conversation chat thread page inspector steer steering",
+  compare: "compare replies A/B calibration experiment steering strength blind",
   units: "neurons heads atlas activations read token by token",
   lens: "jacobian j-lens r-lens s-lens layer by layer predictions read token by token",
   probes: "readings vectors concepts scales manifolds read token by token",

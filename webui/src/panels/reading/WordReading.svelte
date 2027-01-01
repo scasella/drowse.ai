@@ -79,7 +79,9 @@
   const rungs = $derived(data.of === key || stood ? data.rungs : []), anatomy = $derived(own ?? (stood ? data.anatomy : null));
   const word = $derived(formatTokenDisplay(token?.text ?? ""));
   const odds = $derived(token ? options(token, own, place.narrow ? 6 : 7) : null);
-  const choice = $derived(`${raw}:${odds?.list.map(({ id, text }) => id ?? text).sort().join(" ")}`);
+  // More alternatives can arrive while a reader types a replacement. Keep the
+  // input mounted until the reader actually moves to a different token.
+  const choice = $derived(key ?? `${turnIdx}:${channel}:${at}`);
   const chosen = $derived(odds?.list.find((option) => option.chosen) ?? null);
   /** No lens was fitted for this model, or this part of it has no statistics: there is nothing to draw. */
   const lensless = $derived(data.rungs.length > 0 && !data.rungs.some(({ top, read }) => top.length > 0 || read.length > 0));

@@ -45,7 +45,10 @@ renaming one breaks a link; `npm run test:metadata` catches it.
   - `hosted/` — Vite root (`index.html`, `main.ts`, shell controller).
   - `src/hosted/` — the shell's UI, the browser runtime (`runtime/`, on melatonin in
     `runtime/melatonin/`), the artifact store (`artifacts/`) and fitting (`fitting/`).
-  - `src/hosted/runtime/melatonin/` — research experiments in `browserVerify.ts`,
+  - `src/hosted/runtime/melatonin/` — Compare in `browserCompare.ts` and
+    `browserCalibrate.ts`, with private KV sessions and request-scoped cancellation.
+    The recording and offline HTML share the result panels in `src/report/` and
+    `src/panels/rooms/compare/`. Other research experiments in `browserVerify.ts`,
     `browserWitness.ts` and `browserXray.ts`, probe compilation and reflexes in
     `browserCompiler.ts`, `scanner.py` and `browserReflex.ts`, cross-model transfer in
     `browserPlatonic.ts` with `anchorPrompts.json`. `researchCapture.ts` and
@@ -165,7 +168,7 @@ catalog is `browser-runtime/README.md#release`.
 ## Commands
 
 In `webui/`, `npm run test:entry` includes `scripts/base-path-pages.test.mjs` and
-`npm run test:runtime` includes `scripts/browser-{verify,witness,compiler-reflex,platonic}.test.mjs`.
+`npm run test:runtime` includes `scripts/browser-{verify,compare,witness,compiler-reflex,platonic}.test.mjs`.
 
 ```bash
 npm ci

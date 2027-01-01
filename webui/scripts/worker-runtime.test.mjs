@@ -4142,6 +4142,57 @@ try {
     );
   });
 
+  test("a study excludes other GPU jobs and only its own Stop releases it", async () => {
+    let active, starts = 0, stops = 0, persisted = 0;
+    const scope = harness({ async download() { return result; }, cancel() { return false; } }, {
+      modelBackend: {
+        async load() { return { prefillTokensPerSecond: 30, decodeTokensPerSecond: 12 }; },
+        async request(input, progress, signal) {
+          starts++;
+          if (starts > 1) return "next";
+          active = signal;
+          progress({ event: "research", data: { step: "Replaying" } });
+          await new Promise(resolve => signal.addEventListener("abort", resolve, { once: true }));
+          return "discard this partial result";
+        },
+        async generate() { assert.fail("No generation while the study has the GPU"); },
+        async stop() { stops++; }, async unload() {},
+      },
+      sessionCoordinatorFactory: () => ({
+        async restore() { return { status: "not_found" }; },
+        async persist() { persisted++; }, async close() {},
+      }),
+    });
+    await prepareDownload(scope);
+    scope.send(request("study-load", "load", downloadPayload()));
+    assert.equal((await response(scope, "study-load")).ok, true);
+    const saves = persisted;
+    const payload = { service: "verify", method: "compare", args: [{ prompt: "One", instruction: "I" }] };
+    scope.send(request("first", "request", payload));
+    await waitFor(() => active);
+    assert.ok(scope.messages.some(m => m.event === "progress" && m.requestId === "first" && m.payload.step === "Replaying"));
+    for (const [name, input] of [["study", { ...payload, method: "calibrate" }], ["fit", { service: "profiles", method: "extract", args: [{}] }]]) {
+      scope.send(request(name, "request", input));
+      assert.equal((await response(scope, name)).error.code, "RUNTIME_IN_USE");
+    }
+    scope.send(request("other", "cancel_study", { requestId: "somebody-else" }));
+    assert.equal((await response(scope, "other")).ok, true);
+    assert.equal(active.aborted, false);
+    scope.send(request("stop", "cancel_study", { requestId: "first" }));
+    assert.equal((await response(scope, "stop")).ok, true);
+    assert.equal((await response(scope, "first")).error.status, 499);
+    assert.ok(active.aborted);
+    assert.equal(stops, 0, "no global Stop");
+    scope.send(request("cancel-before-start", "request", payload));
+    scope.send(request("cancel-before", "cancel_study", { requestId: "cancel-before-start" }));
+    assert.equal((await response(scope, "cancel-before-start")).error.status, 499);
+    assert.equal(starts, 1);
+    scope.send(request("next", "request", payload));
+    assert.equal((await response(scope, "next")).result, "next");
+    assert.equal(starts, 2);
+    assert.equal(persisted, saves, "private experiments do not save chat state");
+  });
+
   test("worker rejects a second fit and linearizes cancellation before acknowledgement", async () => {
     const fittingCapabilities = compatibleCapabilities();
     fittingCapabilities.operations.fitting = { available: true, reasons: [] };
@@ -7209,6 +7260,38 @@ try {
     assert.deepEqual(messages, [mutation]);
     client.events.close();
     transport.dispose();
+  });
+
+  test("the Compare worker transport scopes progress and cancellation to a single request", async () => {
+    const worker = new FakeTransportWorker();
+    const transport = new browserModule.WorkerRpcTransport(worker, { requestTimeoutMs: 0 });
+    const client = new browserModule.BrowserRuntimeClient(transport, { ownsTransport: false });
+    try {
+      const abort = new AbortController(), progress = [];
+      const body = { prompt: "A", instruction: "B" };
+      const pending = client.verify.compare(body, message => progress.push(message), abort.signal);
+      const { requestId, payload } = worker.posted[0];
+      assert.deepEqual(payload, { service: "verify", method: "compare", args: [body] });
+      worker.emit(eventEnvelope(1, "progress", { step: "Tuning" }, "unrelated"));
+      worker.emit(eventEnvelope(2, "progress", { step: "Writing reply 1/2" }, requestId));
+      assert.deepEqual(progress, ["Writing reply 1/2"]);
+      abort.abort();
+      assert.equal(worker.posted[1].command, "cancel_study");
+      assert.deepEqual(worker.posted[1].payload, { requestId });
+      const reply = { protocolVersion: contracts.RUNTIME_PROTOCOL_VERSION, kind: "response" };
+      worker.emit({ ...reply, requestId: worker.posted[1].requestId, ok: true, result: undefined });
+      worker.emit({ ...reply, requestId, ok: false,
+        error: { code: "MODEL_REQUEST_CANCELLED", status: 499, message: "Stopped", recoverable: true } });
+      await assert.rejects(pending, { status: 499 });
+      await assert.rejects(client.verify.calibrate({}, undefined, abort.signal), { name: "AbortError" });
+      assert.equal(worker.posted.length, 2, "an already cancelled study never starts");
+      const later = new AbortController();
+      const done = client.verify.calibrate({}, undefined, later.signal);
+      worker.emit({ ...reply, requestId: worker.posted[2].requestId, ok: true, result: "complete" });
+      assert.equal(await done, "complete");
+      later.abort();
+      assert.equal(worker.posted.length, 3, "the listener retires with its request");
+    } finally { transport.dispose(); }
   });
 
   test("browser runtime routes replay capability checks through the tree service", async () => {

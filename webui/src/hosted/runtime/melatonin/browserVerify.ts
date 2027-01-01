@@ -30,7 +30,7 @@ export interface ResearchContext {
   modelId: string;
   system: string | null;
 }
-type Body<K extends keyof RuntimeVerifyService> = Parameters<RuntimeVerifyService[K]>[0];
+type Body<K extends keyof RuntimeVerifyService> = Parameters<NonNullable<RuntimeVerifyService[K]>>[0];
 type Layer = ReturnType<BrowserFeasibilityCorePackCompiler["verificationTarget"]>[number];
 type Messages = Extract<GenerationInput, { kind: "chat" }>["messages"];
 export const promptMessages = (content: string): Messages => [{ role: "user", content }];
@@ -299,9 +299,11 @@ async function trace(ctx: ResearchContext, prefix: number[], tokens: number[], h
     naturalness_dist: null, ...([kl,entropy,nll,shift].every(Number.isFinite) ? {} : { nonfinite: true }) };
 }
 
+export const stabilityLimits = { kl_ceiling: 2, repetition_ceiling: 0.5, entropy_floor: 0.5, entropy_floor_ratio: 0.4 } as const;
+
 export async function runEnvelope(ctx: ResearchContext, body: Body<"envelope">, seed = 0) {
   const { selector, prompts, max_tokens = 32 } = body;
-  const thresholds = { kl_ceiling: 2, repetition_ceiling: 0.5, entropy_floor: 0.5, entropy_floor_ratio: 0.4, ...body.thresholds };
+  const thresholds = { ...stabilityLimits, ...body.thresholds };
   validateLimits(thresholds);
   ensure(nonblank(selector) && Array.isArray(prompts) && prompts.length && prompts.every(nonblank), "Choose a selector and nonblank prompts");
   integer(max_tokens);

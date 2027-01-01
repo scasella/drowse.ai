@@ -401,7 +401,7 @@ try {
   assert.ok(rooms.shownRooms().some(room => room.value === "units"));
   // The rooms in order; the Manifolds room's tools are the Artifacts room's sections (one spelling,
   // no alias), beside its panels (the unit catalog, lenses, SAEs). A section's value names its room.
-  assert.deepEqual(rooms.ROOMS.map(room => room.value), ["workbench", "units", "lens", "probes", "artifacts", "model"]);
+  assert.deepEqual(rooms.ROOMS.map(room => room.value), ["workbench", "compare", "units", "lens", "probes", "artifacts", "model"]);
   assert.deepEqual(rooms.ROOM_SECTIONS.artifacts.map(row => row.value), ["units", "lenses", "build", "packs", "compile", "combine", "templates", "roles", "saes"]);
   assert.deepEqual(rooms.ROOM_SECTIONS.artifacts.filter(row => row.drawer === null).map(row => row.value), ["units", "lenses", "compile", "saes"]);
   assert.equal(rooms.ROOM_SECTIONS.manifolds, undefined);

@@ -309,6 +309,19 @@ try {
       assert.deepEqual(entry.mask, Array.from(wire.mask(Uint8Array.from(fired[index], Number)), Number));
     }
     wire.free();
+    // Compare keeps the measurements a live gate needs when omitting writes.
+    const prepared = engine.steering;
+    const frame = Uint8Array.of(1, 1, 1);
+    prepared.applyFrame(frame);
+    const all = model.prepared[0].masks.at(-1);
+    prepared.omitWrites([0, 1]);
+    prepared.applyFrame(frame);
+    const readsOnly = model.prepared[0].masks.at(-1);
+    assert.ok(readsOnly.some(Boolean) && readsOnly.some((v,i) => !v && all[i]));
+    assert.throws(() => prepared.omitWrites([42]), /without steering writes/);
+    prepared.omitWrites([]);
+    prepared.applyFrame(frame);
+    assert.deepEqual(model.prepared[0].masks.at(-1), all);
     // The prepared program is the engine's to keep; a new generation resets its scores.
     model.forwards.length = 0;
     await run(streamMelatoninGeneration, engine, { input: { kind: "raw", prompt: "ab" }, sampling: greedy, hookProgram: compiled });

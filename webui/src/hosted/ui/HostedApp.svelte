@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { withBase } from "../basePath";
   import OfflineVerifier from "../../lib/witness/OfflineVerifier.svelte";
   // The models: the first page of a first visit, and where another model is fetched later. Whoever has none sees one that
   // suits the device, by itself on one screen; while it comes in they can write to it, and ask for a recorded reply to read
@@ -19,7 +20,7 @@
   import ModelRows from "./ModelRows.svelte";
   import OnItsWay from "./OnItsWay.svelte";
   import Over from "./Over.svelte";
-  import { Door, onlyTexts, view } from "./door.svelte";
+  import { Door, compareIntent, onlyTexts, view } from "./door.svelte";
   import { FOLDS, calm, fold, pictureOf } from "./fold";
   import { lookOfButton, type Look } from "./become";
   import { recoveryGuidance } from "./guidance";
@@ -38,6 +39,7 @@
   // svelte-ignore state_referenced_locally (a page is one visit's, to its last frame: the app it lets in calls it no longer the first)
   const first = firstRun;
   const query = new URL(window.location.href).searchParams;
+  const compare = compareIntent(query);
   /** The model is open: the page's address says so, for when it is loaded again. */
   function opened(): void {
     const url = new URL(window.location.href);
@@ -48,7 +50,7 @@
     window.history.replaceState(window.history.state, "", url);
   }
   // svelte-ignore state_referenced_locally (and one shell's)
-  const door = new Door(controller, { first, wanted: query.get("model"), reopen: query.get("reopen") === "1", onopen: opened });
+  const door = new Door(controller, { first, compare: !!compare, wanted: query.get("model"), reopen: query.get("reopen") === "1", onopen: opened });
   onMount(() => { const stop = door.start(), off = registerModelPicker((id) => door.choose(id)); return () => { stop(); off(); }; });
   $effect(() => { document.title = "Models · Drowse"; });
   /** A chat that is to be opened with the model, once it is here. */
@@ -58,7 +60,7 @@
 
   const { step, model } = $derived(door);
   /** One model has the page to itself: it is the first, or it is on its way. */
-  const one = $derived(step === "checking" || step === "unable" || (model !== null && (first || !model.setupComplete || door.moving || step === "stuck")));
+  const one = $derived(step === "checking" || step === "unable" || (model !== null && (first || compare || !model.setupComplete || door.moving || step === "stuck")));
   const failed = $derived(door.snapshot.phase === "unsupported" || door.snapshot.phase === "failed");
   // (A first visit has to fetch what runs the models. What failed says nothing of that.)
   const guidance = $derived(step === "unable" && !navigator.onLine ? "Drowse needs the internet for its first visit. After that it opens without it." : door.snapshot.catalogError ?? (failed && door.snapshot.detail !== APP_FILES_MISSING ? `${door.snapshot.detail} ${recoveryGuidance(door.runtimeClass, door.apple)}` : door.snapshot.detail));
@@ -147,10 +149,11 @@
 
     {#if alone}
       <div class="page" in:arrives out:stays>
-        <Arrival bind:this={arrival} {door} {chat} {folded} live={!over} {guidance} onothers={all} onread={() => { over = true; }}>
+        <Arrival bind:this={arrival} {door} {chat} {compare} {folded} live={!over} {guidance} onothers={all} onread={() => { over = true; }}>
           {#snippet missing()}
             <div class="missing">
               {@render checks(false)}
+              <a class="dw-quiet" href={withBase("/compare/")}>Try a recorded comparison without WebGPU</a>
               <Expander label="Verify a witness bundle"><OfflineVerifier /></Expander>
             </div>
           {/snippet}

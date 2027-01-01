@@ -233,7 +233,7 @@ try {
     "a bare gate is the response's own window, so the chip says only the gate");
   assert.equal(terms.triggerWord({ trigger: "THINKING", gate: { probe: "jlens/storm", op: ">", threshold: 0.1 } }), "thinking while storm > 0.1");
   assert.deepEqual([terms.whenChoice("AFTER_N"), terms.whenChoice("FIRST_N"), terms.whenChoice("AFTER")], ["TOKENS", "TOKENS", "AFTER"]);
-  assert.deepEqual(terms.strengthDial("default/emotions", entry, 0.5), { value: 0.35, min: 0, max: 1, step: 0.05, shared: false },
+  assert.deepEqual(terms.strengthDial("default/emotions", entry, 0.5), { value: 0.35, min: 0, max: 1, step: 0.01, shared: false },
     "a curved term slides toward its position only: composition refuses a negative along");
   assert.deepEqual(terms.strengthDial("jlens/storm", { mode: "jlens", ablate: false, alpha: 0.3 }, 0.5), { value: 0.3, min: -1, max: 1, step: 0.05, shared: false });
   assert.equal(terms.strengthDial("default/honest", { mode: "subspace" }, 0.7).shared, true);
@@ -265,8 +265,8 @@ try {
 
   // ---- a flat term's dial is the shared strength until it holds its own
   const flatTerm = { mode: "subspace", ablate: false, coords: [1], label: "formal", variant: "raw", trigger: "BOTH", enabled: true };
-  assert.deepEqual(terms.strengthDial("default/formal.casual", flatTerm, 0.5), { value: 0.5, min: -2, max: 2, step: 0.05, shared: true });
-  assert.deepEqual(terms.strengthDial("default/formal.casual", { ...flatTerm, along: 0.2 }, 0.5), { value: 0.2, min: -2, max: 2, step: 0.05, shared: false });
+  assert.deepEqual(terms.strengthDial("default/formal.casual", flatTerm, 0.5), { value: 0.5, min: -2, max: 2, step: 0.01, shared: true });
+  assert.deepEqual(terms.strengthDial("default/formal.casual", { ...flatTerm, along: 0.2 }, 0.5), { value: 0.2, min: -2, max: 2, step: 0.01, shared: false });
   assert.equal(terms.chipStrength("default/formal.casual", { ...flatTerm, along: 0.2 }, 0.5),
     terms.chipStrength("default/formal.casual", flatTerm, 0.2));
   assert.equal(formatTerm("default/formal.casual", { ...flatTerm, ablate: true, along: 0.25 }, 1), "0.25 !default/formal.casual");

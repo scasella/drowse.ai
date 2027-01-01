@@ -188,7 +188,7 @@ for (const theme of ["dark", "light"]) {
     await page.setViewportSize({ width: 390, height: 900 });
     await auditSurface(page, testInfo, theme, "Workbench 390", "main");
     await page.setViewportSize({ width: 1440, height: 900 });
-    for (const room of ["Units", "Lens", "Probes", "Artifacts", "Model", "Workbench"]) {
+    for (const room of ["Compare", "Units", "Lens", "Probes", "Artifacts", "Model", "Workbench"]) {
       await selectRoom(page, room);
       await auditSurface(page, testInfo, theme, `${room} 1440`, "main");
     }

@@ -4,6 +4,7 @@ import type {
   AnchorExport, CircuitSignature, CircuitTransferReport, ContrastItem, PlatonicTransferResponse,
   CompileResponse, BackfillReport, DivergenceReport,
   AuditTicketJSON, WitnessSealJSON, WitnessVerificationJSON, WitnessReplayJSON, AttestationJSON, ModelXRayJSON,
+  CalibrationReport, CalibrationSpec, CompareSpec, ComparisonReport,
   CrossedS4JSON, MultiFoilJSON, NullArenaJSON, StabilityEnvelopeJSON,
   CorrelationData,
   CreateDiscoverManifoldRequest,
@@ -895,6 +896,8 @@ export interface InstalledInstrumentPackActivationResult {
 
 /** Optional local-model experiments. Hosted and fake runtimes can omit this service. */
 export interface RuntimeVerifyService {
+  compare?(body: CompareSpec, progress?: (step: string) => void, signal?: AbortSignal): Promise<ComparisonReport>;
+  calibrate?(body: CalibrationSpec, progress?: (step: string) => void, signal?: AbortSignal): Promise<CalibrationReport>;
   envelope(body: {
     capture?: boolean;
     selector: string; prompts: string[]; alphas?: string | number[]; max_tokens?: number;
@@ -983,7 +986,7 @@ export const RUNTIME_SERVICE_METHODS = Object.freeze({
   platonic: Object.freeze({ exportAnchors: true, transfer: true, exportCircuit: true, transferCircuit: true }),
   compiler: Object.freeze({ distill: true, backfill: true, divergence: true }),
   witness: Object.freeze({ seal: true, openAudit: true, verify: true, replay: true, sign: true, xray: true }),
-  verify: Object.freeze({ envelope: true, nullTest: true, counterbalanced: true }),
+  verify: Object.freeze({ compare: true, calibrate: true, envelope: true, nullTest: true, counterbalanced: true }),
   sessions: Object.freeze({
     operationStatus: true,
     list: true,
@@ -1151,6 +1154,7 @@ export type WorkerCommandName =
   | "download_pack"
   | "cancel"
   | "cancel_fitting"
+  | "cancel_study"
   | "delete"
   | "clear"
   | "persist"
@@ -1184,6 +1188,7 @@ type WorkerCommandPayloads = {
   };
   cancel: undefined;
   cancel_fitting: undefined;
+  cancel_study: { requestId: string };
   /** "reading": the files that looking inside a word of this model variant goes through. */
   delete: { kind: "model" | "pack" | "reading"; id: string };
   clear: undefined;

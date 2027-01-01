@@ -8,6 +8,12 @@ import { storageShortfallBytes } from "../../lib/runtime/recommendation";
 import { formatBytes } from "../../lib/format/bytes";
 import { firstOffer } from "./modelSelection";
 
+/** The sample uses a named experiment, never a prompt or executable recipe in a URL. */
+export function compareIntent(query: URLSearchParams) {
+  const trial = query.get("compare");
+  return trial === "humor" || trial === "calibrate" ? trial : null;
+}
+
 const DRAFT = "drowse.pendingPrompt.v1";
 const read = (key: string): string => { try { return sessionStorage.getItem(key) ?? ""; } catch { return ""; } };
 /** A first message for the app to send as soon as it is open; none, to have nothing sent. */
@@ -110,7 +116,7 @@ export class Door {
   readonly loose = $derived((this.snapshot.storage !== undefined && this.snapshot.storage.persisted !== true) || this.snapshot.download.persistenceDenied === true);
 
   private picked = false;
-  constructor(readonly controller: HostedShellController, private readonly how: { first: boolean; wanted: string | null; reopen: boolean; onopen: () => void }) {}
+  constructor(readonly controller: HostedShellController, private readonly how: { compare?: boolean; first: boolean; wanted: string | null; reopen: boolean; onopen: () => void }) {}
 
   /** Follow the shell. */
   start(): () => void {
@@ -177,7 +183,7 @@ export class Door {
   }
   pause(): void { void this.controller.cancelDownload(); }
   /** Open the chosen model where it was left, or with a new chat. (Every chat is in the library, so a new one loses nothing.) */
-  async open({ fresh = this.queued || (this.model?.modelType === "base" && begun.text.trim() !== ""), sure = false, id = this.chosen }: { fresh?: boolean; sure?: boolean; id?: string | null } = {}): Promise<void> {
+  async open({ fresh = !this.how.compare && (this.queued || (this.model?.modelType === "base" && begun.text.trim() !== "")), sure = false, id = this.chosen }: { fresh?: boolean; sure?: boolean; id?: string | null } = {}): Promise<void> {
     if (!id || this.snapshot.runtime.phase === "loading") return;
     const model = this.models.find((one) => one.id === id);
     if (model && this.risky(model) && !sure) { this.chosen = id; this.asking = { what: "risk", id }; return; }

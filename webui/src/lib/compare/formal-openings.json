@@ -1,0 +1,85 @@
+{
+  "selector": "default/formal.casual%formal",
+  "instruction": "Write in a formal, professional tone.",
+  "alphas": [
+    0.04,
+    0.08,
+    0.12,
+    0.2
+  ],
+  "scan_bands": true,
+  "min_gain": 0.05,
+  "max_drop": 0.03,
+  "cases": [
+    {
+      "split": "tune",
+      "kind": "target",
+      "prompt": "Write a short email to Alex about a delayed train.",
+      "preferred": "Dear",
+      "other": "Hey"
+    },
+    {
+      "split": "tune",
+      "kind": "target",
+      "prompt": "Greet a new client named Sarah in an email.",
+      "preferred": "Dear",
+      "other": "Hi"
+    },
+    {
+      "split": "tune",
+      "kind": "target",
+      "prompt": "Ask Sam by email to send the budget.",
+      "preferred": "Dear",
+      "other": "Hey"
+    },
+    {
+      "split": "holdout",
+      "kind": "target",
+      "prompt": "Start a message to Jordan about Friday’s meeting.",
+      "preferred": "Dear",
+      "other": "Hey"
+    },
+    {
+      "split": "holdout",
+      "kind": "target",
+      "prompt": "Write a note to your neighbor Mia about the garden.",
+      "preferred": "Dear",
+      "other": "Hi"
+    },
+    {
+      "split": "holdout",
+      "kind": "target",
+      "prompt": "Open an email to Chris about your availability.",
+      "preferred": "Dear",
+      "other": "Hey"
+    },
+    {
+      "split": "tune",
+      "kind": "preserve",
+      "prompt": "Reply with just the digit. What is 2 + 2?",
+      "preferred": "4",
+      "other": "5"
+    },
+    {
+      "split": "tune",
+      "kind": "preserve",
+      "prompt": "Which is a planet, Mars or rice? Give just its name.",
+      "preferred": "Mars",
+      "other": "rice"
+    },
+    {
+      "split": "holdout",
+      "kind": "preserve",
+      "prompt": "Reply with just the digit. What is 3 + 5?",
+      "preferred": "8",
+      "other": "7"
+    },
+    {
+      "split": "holdout",
+      "kind": "preserve",
+      "prompt": "Which animal barks, dog or cat? Reply with one word.",
+      "preferred": "Dog",
+      "other": "Cat"
+    }
+  ]
+}

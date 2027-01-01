@@ -14,7 +14,7 @@
   import HostedApp from "./HostedApp.svelte";
   import HostedHome from "./HostedHome.svelte";
   import DoorHeader from "./DoorHeader.svelte";
-  import { begun, view } from "./door.svelte";
+  import { begun, compareIntent, view } from "./door.svelte";
   import { carry, gather, passes, settled } from "./passover";
   import { leaveSteps, stepOf } from "../../lib/viewSteps";
   import { handover } from "../../lib/handover.svelte";
@@ -214,6 +214,11 @@
     url.searchParams.delete("model");
     url.searchParams.delete("reopen-after-unload");
     url.searchParams.set("reopen", "1");
+    const trial = compareIntent(url.searchParams);
+    if (trial) {
+      url.searchParams.delete("compare");
+      url.hash = trial === "calibrate" ? "/compare/calibrate" : "/compare/replies";
+    }
     window.history.replaceState(window.history.state, "", url);
     shownEntry = entryKey();
   }

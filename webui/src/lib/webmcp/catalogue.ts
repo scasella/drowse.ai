@@ -39,6 +39,7 @@ export const INTERFACE_CATALOGUE = {
 } satisfies Record<DrawerName, CoverageEntry>;
 
 export const INTERFACE_FAMILIES: Record<string, CoverageEntry> = {
+  experiments: exposed("drowse_compare_replies", "drowse_calibrate_steering"),
   platonic: exposed("drowse_export_anchors", "drowse_platonic_transfer", "drowse_export_circuit", "drowse_transfer_circuit"),
   compiler: exposed("drowse_compile_probe", "drowse_backfill_probe", "drowse_probe_divergence"),
   witness: exposed("drowse_witness_seal", "drowse_witness_open_audit", "drowse_witness_verify", "drowse_witness_replay", "drowse_witness_sign", "drowse_run_envelope", "drowse_run_null_test", "drowse_run_xray"),
@@ -119,6 +120,8 @@ export const RUNTIME_SERVICE_CATALOGUE = {
     sign: exposed("drowse_witness_sign"), xray: exposed("drowse_run_xray"),
   },
   verify: {
+    compare: exposed("drowse_compare_replies"),
+    calibrate: exposed("drowse_calibrate_steering"),
     envelope: exposed("drowse_run_envelope"),
     nullTest: exposed("drowse_run_null_test"),
     counterbalanced: interaction("Local protocol runs use the template lab."),

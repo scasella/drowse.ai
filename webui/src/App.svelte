@@ -70,6 +70,7 @@
   import { page } from "./lib/writing/page.svelte";
   import PageIcon from "./lib/ui/PageIcon.svelte";
   import DrawerOutlet from "./drawers/DrawerOutlet.svelte";
+  import { stopStudy, studyJob } from "./lib/stores/compare.svelte";
   import Workbench from "./panels/workbench/Workbench.svelte";
   import SimpleWorkbench from "./panels/simple/SimpleWorkbench.svelte";
   import RoomSections from "./panels/rooms/RoomSections.svelte";
@@ -126,6 +127,16 @@
   const hosted = $derived(runtimeClient.mode !== "http");
   const activeChatTitle = $derived(savedConversationState.activeName?.trim() || null);
 
+  // Keep a loaded experiment across room switches. No conversation, credentials or
+  // GPU resources live in the panel. An unloaded model drops its results and drafts.
+  let comparePanel = $state.raw<Promise<typeof import("./panels/rooms/CompareRoom.svelte")>>();
+  const comparing = $derived(route.room === "compare");
+  $effect(() => {
+    if (bootStatus === "ready" && comparing && !comparePanel && runtimeClient.verify?.compare) {
+      comparePanel = import("./panels/rooms/CompareRoom.svelte");
+    }
+  });
+
   // ---- WebMCP and persistence, once the workbench is ready ----------------------------------
 
   const webMcpModelId = $derived(sessionState.info?.model_id);
@@ -154,7 +165,7 @@
     // The phone: narrow, or short (a phone on its side), where the workbench is one column (Workbench lays a short one
     // out in two).
     const query = window.matchMedia("(max-width: 720px), (max-height: 520px)");
-    const slim = window.matchMedia("(max-width: 1040px)"), low = window.matchMedia("(max-height: 620px) and (min-width: 480px) and (max-width: 1040px)");
+    const slim = window.matchMedia("(max-width: 1120px)"), low = window.matchMedia("(max-height: 620px) and (min-width: 480px) and (max-width: 1120px)");
     const update = () => { phone = query.matches; narrow = slim.matches; lying = low.matches; };
     update();
     query.addEventListener("change", update);
@@ -179,7 +190,7 @@
   }));
 
   $effect(() => {
-    if (viewMode.initialized && isSimple && route.room !== "workbench") {
+    if (viewMode.initialized && isSimple && !comparing && route.room !== "workbench") {
       setAppMode("technical");
     }
   });
@@ -191,7 +202,7 @@
   }
 
   function beforeLeave(event: BeforeUnloadEvent): void {
-    if (!creationActive()) return;
+    if (!creationActive() && !studyJob.mode) return;
     event.preventDefault();
     event.returnValue = "";
   }
@@ -268,7 +279,7 @@
       // If the user typed a first message while the hosted model was downloading, send it now.
       try {
         const queued = sessionStorage.getItem("drowse.pendingPrompt.v1") ?? "";
-        if (queued.trim()) {
+        if (queued.trim() && !comparing) {
           sessionStorage.removeItem("drowse.pendingPrompt.v1");
           const before = chatLog.turns.length;
           if (effectiveRawMode()) void page.begin(queued);
@@ -493,6 +504,7 @@
   const simpleGroups = $derived<MenuGroup[]>([
     {
       items: [
+        ...(runtimeClient.verify?.compare && !comparing ? [{ label: "Compare replies", run: () => goto("compare", "replies") }] : []),
         ...(hosted && onmodels ? [{ label: "Change model", disabled: returningHome, run: () => void returnHome("models") }] : []),
         ...(hosted && onhome ? [{ label: "Home", disabled: returningHome, run: () => void returnHome() }] : []),
         { label: chatOr("Download chat", "Download text"), disabled: loomTree.nodes.size <= 1 || genStatus.active, run: () => openDrawer("download_chat") },
@@ -545,8 +557,17 @@
   <div class="shell" class:phone class:is-simple={isSimple} class:loomed={phone && !isSimple && route.room === "workbench" && workbenchUi.page === "loom"} use:tips style:--top-h={`${topHeight}px`}>
     <a class="skip" href="#main">Skip to the workbench</a>
     <div class="top" bind:clientHeight={topHeight}>
-    <header class="dw-top" class:simple={isSimple} inert={dialogOpen || paletteState.open || returningHome}>
-      {#if isSimple}
+    <header class="dw-top" class:simple={isSimple} class:comparing-header={isSimple && comparing} inert={dialogOpen || paletteState.open || returningHome}>
+      {#if isSimple && comparing}
+        <div class="start">
+          <button class="dw-quiet" type="button" onclick={() => goto("workbench")}>Back to {chatOr("chat", "text")}</button>
+        </div>
+        <span class="study-model" use:ends={modelName}>{modelName}</span>
+        <div class="dw-top-end">
+          {#if !phone}<ThemeButton {theme} />{/if}
+          <HeaderMenu bind:this={headerMenu} groups={simpleGroups} extra={phone ? viewExtra : undefined} lead />
+        </div>
+      {:else if isSimple}
         <div class="start">
           <button type="button" class="dw-mark mark" aria-label={chatOr("drowse: the chat", "drowse: the text")} onclick={clickMark}>drowse</button>
           <button type="button" class="quiet" data-catch aria-label={chatOr("Chats", "Saved")} aria-expanded={simpleUi.chatsOpen} onclick={() => { simpleUi.chatsOpen = !simpleUi.chatsOpen; }}>{#if effectiveRawMode()}<PageIcon size={17} />{:else}<Icon name="chat" size={17} />{/if}<span>{chatOr("Chats", "Saved")}</span></button>
@@ -601,13 +622,20 @@
       {/if}
       {#if bootStatus === "ready"}<ConversationAutosave />{/if}
       {#if !dialogOpen}<ManifoldJobProgress compact />{/if}
+      {#if studyJob.mode && !comparing}
+        <div class="dw-row comparing">
+          <span class="meta" role="status">{studyJob.message}</span>
+          <button class="dw-text" type="button" onclick={() => goto("compare", studyJob.mode)}>View experiment</button>
+          <button class="dw-quiet" type="button" onclick={stopStudy}>Stop</button>
+        </div>
+      {/if}
     </div>
     </div>
 
     <main id="main" class="rooms-host" class:waiting={bootStatus !== "ready"} inert={dialogOpen || paletteState.open || bootStatus !== "ready"} aria-busy={bootStatus === "loading"}>
       {#if isSimple}
-        <h1 class="sr-only">Drowse Simple</h1>
-        <div class="room">
+        <h1 class="sr-only">{comparing ? "Compare" : "Drowse Simple"}</h1>
+        <div class="room" hidden={comparing}>
           <SimpleWorkbench {onhome} {onmodels} top={topHeight} />
         </div>
       {:else}
@@ -626,6 +654,17 @@
         {:else if route.room === "model"}
           <div class="room" in:fadeIn><RoomSections room="model" /></div>
         {/if}
+      {/if}
+      {#if comparePanel}
+        <div class="room study-room" hidden={!comparing}>
+          {#await comparePanel}
+            <div class="dw-room" role="status">Opening Compare…</div>
+          {:then panel}
+            {#key modelId}<panel.default />{/key}
+          {:catch}
+            <div class="dw-room" role="alert">Compare could not load. Reload this page to try again.</div>
+          {/await}
+        </div>
       {/if}
     </main>
 
@@ -719,6 +758,13 @@
      side without the header either. */
   .loomed .strip { display: none; }
   @media (max-height: 520px) { .loomed .dw-top { display: none; } }
+  .comparing { justify-content: center; padding: var(--s1) var(--s4); }
+  .study-model { color: var(--ink2); font: var(--type-control); min-width: 0; max-width: 30ch; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+  @media (max-width: 720px), (max-height: 520px) {
+    .dw-top.simple.comparing-header { grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--s3); }
+    .study-model { justify-self: center; max-width: 100%; }
+  }
+  .is-simple .study-room { padding-inline: var(--shore); }
   .notices { max-height: 25dvh; overflow-y: auto; overscroll-behavior: contain; }
   /* (What goes and what comes stand in one place: one under the other, the page would scroll to what comes.) */
   .rooms-host { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
@@ -755,7 +801,7 @@
   .dialog :global(:is(.dw-title, .dlg-head h2, .header > .title)) { color: var(--ink); font: 600 28px/36px var(--display); letter-spacing: -0.012em; }
   .boot { display: grid; gap: var(--s4); justify-items: start; max-width: 640px; margin: 0 auto; padding: var(--s9) var(--s6); }
   .boot p { color: var(--ink2); overflow-wrap: anywhere; }
-  @media (prefers-reduced-transparency: reduce) { .scrim { background: var(--paper); opacity: 0.9; } }
+  @media (prefers-reduced-transparency: reduce) { .scrim { background: var(--veiled); backdrop-filter: none; -webkit-backdrop-filter: none; } }
   @media (max-width: 720px), (max-height: 520px) {
     .dw-top { flex-wrap: nowrap; gap: var(--s2); }
     .dw-top.simple { grid-template-columns: 1fr auto 1fr; padding: 10px max(clamp(8px, 3vw, 16px), var(--shore)); }

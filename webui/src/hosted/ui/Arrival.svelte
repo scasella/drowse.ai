@@ -26,8 +26,9 @@
   import type { TransitionConfig } from "svelte/transition";
   import { become, leaves, lookOfButton, lookOfField, lookOfWords, type Look } from "./become";
 
-  let { door, chat = null, live, guidance, missing, onothers, onread, folded = null }: {
+  let { door, chat = null, compare = null, live, guidance, missing, onothers, onread, folded = null }: {
     door: Door;
+    compare?: "humor" | "calibrate" | null;
     /** The name of a chat that waits for it. */
     chat?: string | null;
     /** The page's river stands here now. */
@@ -54,6 +55,9 @@
     : step === "unable" ? guidance
     : step === "blocked" ? model!.reason
     : step === "stuck" ? door.snapshot.runtime.reason
+    : compare && model ? (step === "opening" ? "Opening Compare." :
+      (compare === "calibrate" && !base ? "Find a steering strength in Compare." : base ? "Compare text completions." : "Compare three replies to one prompt.") +
+      " Your prompts stay on this device.")
     : step === "here" ? "It's already on this device."
     : step === "opening" ? (door.queued ? (base ? "Opening it. It will continue your text right away." : "Opening it. Your message is the first thing it reads.") : "Opening it.")
     : step === "kept" ? "Part of it is already on this device."
@@ -66,7 +70,7 @@
   // ---- a page to write on ---------------------------------------------------------------------------------------
   // A model that goes on with a text is written to where the text will stand in the app, in the same letters.
 
-  const paper = $derived(writes && base && !chat), spans = $derived<Span[]>(door.message ? [{ by: "you", text: door.message, tokens: null, turn: null, node: null }] : []);
+  const paper = $derived(writes && base && !chat && !compare), spans = $derived<Span[]>(door.message ? [{ by: "you", text: door.message, tokens: null, turn: null, node: null }] : []);
   let page: Text | null = $state(null), touch = $state(matchMedia("(pointer: coarse)").matches), tall = $state(innerHeight), shore = $state(0);
   onMount(() => { const sized = () => { tall = innerHeight; }; addEventListener("resize", sized); const off = keyboard.watch(); return () => { removeEventListener("resize", sized); off(); }; });
   /** (As wide as its column in the app: lib/simple/place.) */
@@ -218,7 +222,7 @@
       <div class="sheet" onclick={(event) => { if (event.target === event.currentTarget) page?.write(); }} in:arrives|global style:--size="{letters.font}px" style:--line="{letters.line}px" style:min-height="{letters.line * (tall < 632 ? 1.6 : 3)}px">
         <Text bind:this={page} {spans} {touch} turned={false} ontype={typed} oncaret={(at) => { caret = at; }} onkey={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); door.waits(true); } else if (event.key === "Escape" && door.queued) { event.preventDefault(); door.waits(false); } }} />
       </div>
-    {:else if writes && !chat}
+    {:else if writes && !chat && !compare}
       {#if door.queued}
         <div class="said" in:follows|global><p data-catch>{door.message}</p></div>
       {:else}
@@ -237,7 +241,19 @@
         <button type="button" class="dw-button go" disabled={short > 0 || door.loading || !door.snapshot.download.available} onclick={get}>{step === "kept" ? "Go on with the download" : "Download"}<span>{step === "kept" ? `${formatBytes(Math.max(0, model!.remainingDownloadBytes - (model!.partialBytes ?? 0)))} to go` : sizeOf(model!)}</span></button>
         <button type="button" class="dw-quiet" onclick={onothers}>Other models</button>
       </div>
-      <p class="note" in:comes={COMES}>{short > 0 ? `This device needs ${formatBytes(short)} more room for it.` : door.snapshot.download.available ? (neuronsToCome(model!) > 0 && step === "get" ? `${base ? "It can write" : "You can chat"} after the first ${formatBytes(model!.remainingDownloadBytes)}. The rest is its neurons.` : "Once. After that it works without a connection.") : door.snapshot.download.reason}</p>
+      <p class="note" in:comes={COMES}>
+        {#if short > 0}This device needs {formatBytes(short)} more room for it.
+        {:else if !door.snapshot.download.available}{door.snapshot.download.reason}
+        {:else if compare && model?.reading && model.reading.held < model.reading.total}
+          {@const extra = model.reading.total - model.reading.held}
+          Compare needs {formatBytes(model.remainingDownloadBytes)}. Neuron data is optional.
+          <button class="dw-text" type="button" disabled={door.loading} onclick={() => door.controller.setReadingWanted(model!.id, !model!.reading!.wanted)}>
+            {model.reading.wanted ? "Skip" : "Include"} extra {formatBytes(extra)}
+          </button>
+        {:else if neuronsToCome(model!) > 0 && step === "get"}
+          {base ? "It can write" : "You can chat"} after the first {formatBytes(model!.remainingDownloadBytes)}. The rest is its neurons.
+        {:else}Once. After that it works without a connection.{/if}
+      </p>
     {:else if step === "here" || step === "stuck"}
       <div class="row" in:comes={COMES}>
         <button type="button" class="dw-button go" disabled={door.loading} onclick={() => void door.open()}>{step === "stuck" ? "Try again" : "Open"}</button>
@@ -252,7 +268,7 @@
     {#if writes && !paper}
       <div class="state" in:comes>
         <span class="left">{#if partly && !marked}<b aria-hidden="true">{Math.floor(lit * 100)}%</b> {/if}{status}</span>
-        {#if door.queued && step !== "opening"}<button type="button" class="dw-text" onclick={() => void change()}>Change it</button>{/if}
+        {#if !compare && door.queued && step !== "opening"}<button type="button" class="dw-text" onclick={() => void change()}>Change it</button>{/if}
         {#if step === "coming" || step === "asking" || step === "stopping"}<button type="button" class="dw-quiet" disabled={step !== "coming"} onclick={() => door.pause()}>Pause</button>
         {:else if step === "paused" || step === "failed"}<button type="button" class="dw-button" onclick={() => void door.get(true)}>Go on</button>{/if}
       </div>

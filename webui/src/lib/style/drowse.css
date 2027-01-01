@@ -29,6 +29,8 @@
 /* (Nothing on the page reaches into that room. Beside a veil it takes the veil's color, where it was a bright strip.) */
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-transparency: no-preference) {
   :root { transition: background-color var(--settle) var(--ease); }
+}
+@media (hover: hover) and (pointer: fine) {
   :root:has(div.scrim, .loom-modal-backdrop, .runtime-dialog-backdrop) { background-color: var(--veiled); }
 }
 /* The wash surfaces that hold fields: the composer, an empty state, the phone's inspector sheet

@@ -1,0 +1,13 @@
+.study-results summary { cursor: pointer; font: var(--type-small); color: var(--ink2); }
+.study-results summary:hover { color: var(--ink); }
+.study-results { display: grid; min-width: 0; gap: var(--s5); }
+.study-results h3 { font: var(--type-lead); letter-spacing: -0.01em; color: var(--ink); margin: 0; overflow-wrap: anywhere; }
+.study-results p { margin: 0; }
+.study-results .meta { line-height: 1.5; }
+.study-results .run-actions { gap: var(--s2) var(--s4); }
+.study-results .run-actions .dw-text { font: var(--type-small); }
+.study-results .run-actions > .downloads { margin-left: auto; }
+@media (max-width: 580px) {
+  .study-results .run-actions .dw-text { min-height: 36px; }
+  .study-results .run-actions > .downloads { margin-left: 0; }
+}

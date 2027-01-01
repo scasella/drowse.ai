@@ -56,9 +56,18 @@ assert.ok(serviceWorker.includes(`fallbackURL:"${withBase("/app")}"`));
 assert.match(serviceWorker, /\.clientsClaim\(\)/u, "first-visit model code must be controlled and cached without a reload");
 const offlineRuntimeManifest = JSON.parse(await readFile(resolve(root, "runtime-assets.json"), "utf8"));
 const offlineRuntimeFiles = (await readdir(resolve(root, "assets"))).filter(name =>
-  /^(?:(?:App|browser\.worker|fitting\.worker|registry|worker-inbox|runtime-shared|drowse-melatonin|melatoninBackend)-[^/]+\.(?:css|js)|(?:drowse_core_wasm_bg|melatonin_wasm_bg)-[^/]+\.wasm)$/u.test(name)
+  /^(?:(?:App|CompareRoom|_?compareViewer|compare\.svelte|compareSpec|commands|browser\.worker|fitting\.worker|registry|worker-inbox|runtime-shared|drowse-melatonin|melatoninBackend)-[^/]+\.(?:css|js)|(?:drowse_core_wasm_bg|melatonin_wasm_bg)-[^/]+\.wasm)$/u.test(name)
 ).map(name => withBase(`/assets/${name}`)).sort();
 assert.deepEqual(offlineRuntimeManifest.assets, offlineRuntimeFiles, "offline model setup must include its exact app-code closure");
+for (const chunk of ["CompareRoom", "compareViewer"]) {
+  assert.ok(offlineRuntimeFiles.some(name => name.includes(chunk + "-") && name.endsWith(".js")), `Offline models need ${chunk}`);
+}
+const example = await readFile(resolve(root, "compare/index.html"), "utf8");
+const viewer = example.match(/<script src="([^"]+)"><\/script>/u)?.[1];
+assert.ok(viewer?.startsWith(withBase("compare/viewer-")), "the recorded Compare page must use the hosted base path");
+assert.ok((await stat(resolve(root, "compare", viewer.split("/").pop()))).size > 0);
+assert.ok(example.includes('data-demo data-root="' + withBase("/") + '"'));
+assert.ok(!example.includes("__DROWSE_STUDY_DATA__"));
 const headers = await readFile(resolve(root, "_headers"), "utf8");
 const robots = await readFile(resolve(root, "robots.txt"), "utf8");
 const [builtLicense, sourceLicense] = await Promise.all([
@@ -161,7 +170,7 @@ assert.match(serviceWorker, /drowse-hosted-on-demand-assets-v1/);
 const precacheUrls = [...serviceWorker.matchAll(/\burl:"([^"]+)"/g)].map(match => match[1]);
 assert.equal(new Set(precacheUrls).size, precacheUrls.length, "service worker precache entries must be unique");
 for (const url of precacheUrls) {
-  assert.doesNotMatch(url, /^icons\/tab-|^assets\/gemma-.*\.json$|^recordings\//, `${url} must load on demand, not in the precache`);
+  assert.doesNotMatch(url, /^icons\/tab-|^assets\/gemma-.*\.json$|^recordings\/|^compare\//, `${url} must load on demand, not in the precache`);
 }
 // /app is precached in place of the shell file it rewrites to (the file's own URL is a 404).
 const precacheFile = url => url === "app" ? "app-shell.html" : url;
@@ -290,7 +299,7 @@ assert.ok(
   "hosted service worker must not download the browser worker on the landing page",
 );
 for (const pattern of [
-  /^App-.*\.(?:css|js)$/u, /^fitting\.worker-.*\.js$/u, /^drowse_core_wasm_bg-.*\.wasm$/u, /^melatonin_wasm_bg-.*\.wasm$/u,
+  /^(?:App|CompareRoom|_?compareViewer|compare\.svelte|compareSpec|commands)-.*\.(?:css|js)$/u, /^fitting\.worker-.*\.js$/u, /^drowse_core_wasm_bg-.*\.wasm$/u, /^melatonin_wasm_bg-.*\.wasm$/u,
   /^(?:worker-inbox|runtime-shared|melatoninBackend|drowse-melatonin)-.*\.js$/u,
 ]) {
   for (const name of assets.filter((asset) => pattern.test(asset))) {

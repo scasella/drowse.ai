@@ -28,7 +28,7 @@ try {
   // The sections: Artifacts in the order of priority (units, lenses, the probe tools, SAEs), each
   // with what it does; the HTTP runtime's Model room has health and API access, not the browser's.
   const rooms = await server.ssrLoadModule("/src/lib/stores/rooms.svelte.ts");
-  assert.deepEqual(rooms.ROOMS.map(room => room.label), ["Workbench", "Units", "Lens", "Probes", "Artifacts", "Model"]);
+  assert.deepEqual(rooms.ROOMS.map(room => room.label), ["Workbench", "Compare", "Units", "Lens", "Probes", "Artifacts", "Model"]);
   assert.deepEqual(rooms.shownSections("artifacts").map(row => row.value), ["units", "lenses", "build", "packs", "combine", "templates", "roles", "saes"]);
   assert.ok(!rooms.shownSections("model").some(row => row.value === "runtime"), "the HTTP runtime has no local runtime section");
   for (const rows of Object.values(rooms.ROOM_SECTIONS)) {

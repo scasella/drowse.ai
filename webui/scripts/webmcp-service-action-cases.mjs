@@ -9,7 +9,11 @@ export async function runServiceActionCases({ server, tools, validateInput, JobR
   const scan = { selector: "warm", prompts: ["Hello"] };
   const arena = { ...scan, positive: "yes", negative: "no", alpha: 0.25 };
   const ticket = { audit_id: "ticket" };
+  const studyCases = ["tune", "holdout"].flatMap(split => ["target", "preserve"].map(kind =>
+    ({ split, kind, prompt: `${kind} ${split}`, preferred: "Yes", other: "No" })));
   const cases = {
+    drowse_compare_replies: [{ prompt: "Ready?", steering: "0.1 warm", trace: "bands" }, "verify.compare", undefined, "browser"],
+    drowse_calibrate_steering: [{ selector: "warm", cases: studyCases, alphas: [0.1] }, "verify.calibrate", undefined, "browser"],
     drowse_compile_probe: [{ selector:"warm", texts:["a","b","c","d"], layer_band:"middle" }, "compiler.distill", undefined, "browser"],
     drowse_backfill_probe: [{ name:"warm", leaf_node_id:"a" }, "compiler.backfill", ["warm",{ leaf_node_id:"a" }], "browser"],
     drowse_probe_divergence: [{ node_id:"a", probe_name:"warm" }, "compiler.divergence", undefined, "browser"],
@@ -144,7 +148,9 @@ export async function runServiceActionCases({ server, tools, validateInput, JobR
       assert.ok(dispatched, `${tool.name} must dispatch ${method}`);
       const correlated = ["profiles.extract", "manifolds.install", "manifolds.generate", "manifolds.fit", "templates.score"].includes(method) && mode === "http";
       if (correlated) assert.ok(ctx.jobs.list().some(job => job.id === dispatched.args.at(-1)), `${tool.name} uses its own retained receipt identifier`);
-      assert.deepEqual(correlated ? dispatched.args.slice(0, -1) : dispatched.args, expected, `${tool.name} preserves exact service arguments`);
+      const study = ["verify.compare", "verify.calibrate"].includes(method);
+      if (study) assert.ok(dispatched.args.at(-1) instanceof AbortSignal, "each study carries its own stop signal");
+      assert.deepEqual(correlated || study ? dispatched.args.slice(0, -1) : dispatched.args, expected, `${tool.name} preserves exact service arguments`);
       if (tool.name === "drowse_delete_node") assert.ok(calls.findIndex(call => call.method === "tree.navigate") < calls.findIndex(call => call.method === "tree.delete"), "active subtree moves before deletion");
       if (tool.name === "drowse_read_tree") assert.equal(result.node.tokens[0].measurements.provenance, "captured");
       if (tool.name === "drowse_export_manifold_pack") assert.equal(await getTransferredFile(result.file.file_id).text(), "exported archive");

@@ -1,3 +1,4 @@
+import { downloadBlob } from "./download";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { CONVERSATION_SAMPLING_KEYS, validateConversationSnapshot, type ConversationSnapshotV8 } from "./conversationSnapshot";
 import { defaultConversationName, validateSavedConversationRecord, type ConversationLibrary, type SavedConversationRecord, type SavedConversationSummary } from "./conversationLibrary";
@@ -212,15 +213,4 @@ export function chatBackupFilename(name: string): string {
 
 export function downloadPreparedChatBackup(blob: Blob, name: string): void {
   downloadBlob(blob, chatBackupFilename(name));
-}
-
-function downloadBlob(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }

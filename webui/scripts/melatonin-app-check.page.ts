@@ -27,6 +27,7 @@ export interface AppCheckSettings {
   readonly base: string;
   readonly prefillChunkSize: number | null;
   readonly maxTokens: number;
+  readonly compare?: boolean;
   readonly prompt: string;
   /** Extra expressions to try besides the ones picked from the core pack. */
   readonly expressions: readonly string[];
@@ -136,7 +137,7 @@ export async function check(settings: AppCheckSettings): Promise<Record<string, 
   for (const manifest of variant.files) artifacts.push(await fetchArtifact(settings.base, "model", manifest));
   for (const manifest of core.files) artifacts.push(await fetchArtifact(settings.base, "core", manifest));
   const optionalPacks = [];
-  const instruments = variant.packs.filter((pack) => pack === jlens || pack.kind === "slens" || pack.kind === "units");
+  const instruments = settings.compare ? [] : variant.packs.filter((pack) => pack === jlens || pack.kind === "slens" || pack.kind === "units");
   for (const pack of instruments) {
     const installed = [];
     for (const manifest of packInstallFiles(pack, variant)) installed.push(await fetchArtifact(settings.base, pack.kind, manifest));
@@ -189,6 +190,42 @@ export async function check(settings: AppCheckSettings): Promise<Record<string, 
     }
   };
 
+  if (settings.compare) {
+    try {
+      const { default: formal } = await import("../src/lib/compare/formal-openings.json");
+      const before = JSON.stringify(await ask("tree", "get"));
+      const raw = settings.model.modelType === "base";
+      const test = { prompt: settings.prompt, raw, max_tokens: settings.maxTokens, temperature: 0, seed: 0,
+        steering: settings.expressions[0] ?? "0.12 default/humorous.serious%humorous",
+        instruction: "Use a playful, humorous tone.", trace: "bands" };
+      const start = performance.now();
+      const comparison = await ask("verify", "compare", [test]) as import("../src/lib/types").ComparisonReport;
+      if (comparison.conditions.join() !== "base,steered,prompted" || comparison.model.backend !== "webgpu" ||
+          !comparison.effects.length || !comparison.replies.every(r => r.tokens.length && r.tokens.every(t =>
+            t.observed.logprobs.length === 3 && t.observed.logprobs.every(Number.isFinite)))) {
+        throw new Error("Missing Compare measurements");
+      }
+      const layer = comparison.effects[0].layers[0];
+      const scoped = await ask("verify", "compare", [{
+        ...test, steering: `0.25 default/humorous.serious%humorous{${layer}}`, trace: "layers",
+        instruction: null, max_tokens: Math.min(5, settings.maxTokens),
+      }]) as import("../src/lib/types").ComparisonReport;
+      if (scoped.effects.length !== 1 || scoped.replies[1].tokens.some((t, i) =>
+          t.top_ids[0] !== scoped.effects[0].without_top_ids[i] ||
+          Math.abs(t.observed.logprobs[0] - scoped.effects[0].without_logprobs[i]) > 1e-5)) {
+        throw new Error("Omitting the only steered layer must reproduce the unsteered prediction on that path");
+      }
+      const calibration = raw ? null : await ask("verify", "calibrate", [formal]) as import("../src/lib/types").CalibrationReport;
+      if (calibration && (calibration.candidates.length !== 16 ||
+          (calibration.selected === null) !== (calibration.holdout === null))) {
+        throw new Error("Incomplete search or spurious holdout");
+      }
+      if (before !== JSON.stringify(await ask("tree", "get")) || deviceLost.length) throw new Error("The study changed the chat or lost the device");
+      return { ...report, comparison, calibration, elapsedMs: Math.round(performance.now() - start) };
+    } finally {
+      await backend.unload();
+    }
+  }
   const session = await ask("sessions", "get", ["default"]) as Record<string, unknown>;
   report.session = {
     dtype: session.dtype, isBase: session.is_base_model, thinking: session.supports_thinking,

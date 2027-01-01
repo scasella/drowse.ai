@@ -187,7 +187,7 @@ export function arena(rows: Receipt[]) {
     verdict: delta > 0 && p <= 0.05 ? p <= 0.01 ? "VERIFIED_CAUSAL" : "BORDERLINE" : "INDISTINGUISHABLE_FROM_NULL" } as const;
 }
 
-function repeated(ids: number[]) {
+export function repeated(ids: number[]) {
   const first = new Map<string, number>(), marked = new Set<number>();
   for (let i = 2; i < ids.length; i++) {
     const key = ids.slice(i-2, i+1).join(",");
@@ -196,6 +196,11 @@ function repeated(ids: number[]) {
     else for (let j = 0; j < 3; j++) { marked.add(other-j); marked.add(i-j); }
   }
   return marked.size;
+}
+
+export function stabilityZone(t: Limits, floor: number, kl: number, entropy: number, rate: number) {
+  if (entropy < 0 || kl >= t.kl_ceiling || rate >= t.repetition_ceiling || (floor > 0 && entropy <= floor)) return "collapse";
+  return 2*kl >= t.kl_ceiling || 2*rate >= t.repetition_ceiling || (floor > 0 && entropy <= 2*floor) ? "caution" : "safe";
 }
 
 export function validateLimits(t: Limits) {
@@ -233,9 +238,8 @@ export function envelope(rows: Receipt[]) {
     const shift = avg(legacy ? "shift" : "target_shift");
     const perplexity = nll !== null && nll < 709 ? Math.exp(nll) : null;
     if (!alpha && t.entropy_floor_ratio != null && entropy !== null && entropy >= 0) floor = Math.min(floor, entropy * t.entropy_floor_ratio);
-    const zone = kl === null || entropy === null || entropy < 0 || perplexity === null || (legacy && shift === null)
-      || trials.some(r => r.scores!.nonfinite) || kl >= t.kl_ceiling || rate >= t.repetition_ceiling || (floor > 0 && entropy <= floor)
-      ? "collapse" : 2*kl >= t.kl_ceiling || 2*rate >= t.repetition_ceiling || (floor > 0 && entropy <= 2*floor) ? "caution" : "safe";
+    const zone = kl === null || entropy === null || perplexity === null || (legacy && shift === null)
+      || trials.some(r => r.scores!.nonfinite) ? "collapse" : stabilityZone(t, floor, kl, entropy, rate);
     counts[zone]++;
     points.push({ alpha, mean_kl: kl === null ? null : Math.max(kl, 0), mean_entropy: entropy, repetition_rate: rate,
       perplexity, target_shift: shift, naturalness_dist: legacy ? null : avg("naturalness_dist"), zone });

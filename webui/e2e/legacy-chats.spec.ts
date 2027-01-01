@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { settle } from "./workbench-navigation";
 
 // Chats saved before Drowse 6.0: a v7 saved chat in the library and a 5.x autosave the worker
 // stashed. Your chats counts them in one notice, downloads them as one JSON file and can dismiss the
@@ -143,6 +144,8 @@ test("the notice fits a phone and a wide screen in both themes", async ({ page }
     for (const width of [375, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await expect(notice).toBeVisible();
+      // Let the expanding notice and responsive header settle at the new width.
+      await settle(page);
       const layout = await notice.evaluate(element => ({
         overflow: element.scrollWidth > element.clientWidth || document.documentElement.scrollWidth > innerWidth,
         border: getComputedStyle(element).borderTopWidth,

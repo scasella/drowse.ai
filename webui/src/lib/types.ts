@@ -12,6 +12,7 @@
 //     names are imported as well as re-exported.
 
 export * from "./types.gen";
+export type * from "./compare/types";
 
 import type {
   OvNeuronReadJSON,

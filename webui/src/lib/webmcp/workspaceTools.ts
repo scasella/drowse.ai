@@ -1,3 +1,4 @@
+import { studyJob } from "../stores/compare.svelte";
 import { createWorkspaceUiTools, readWorkspaceInterfaces } from "./uiTools";
 import { getTransferredFile, addTransferredFile } from "./files";
 import { tick } from "svelte";
@@ -59,9 +60,9 @@ export function assertWorkspaceIdle(context?: ToolContext): void {
   const job = manifoldJobs.current;
   const preparation = [lensFetch, saeLoad, lensFit, saeTrain].some(slice => slice.state.running || slice.state.cancelling);
   const activeJob = context?.jobs.list().find(item => ["queued", "running", "cancelling"].includes(item.state));
-  if (isPendingBusy() || sessionDefaultsPending() || comparisonPending() || preparation || activeJob || settingsResetState.busy || (job && ["running", "waiting", "cancelling"].includes(job.status))) {
-    throw new ToolError("BUSY", "Wait for or cancel the active generation, queued actions, or creation job before changing this setup.", {
-      generating: genStatus.active, pending: pendingActions.queue.length, saving_settings: sessionDefaultsPending(), manifoldJob: job?.id ?? null, preparation, job: activeJob?.id ?? null,
+  if (isPendingBusy() || sessionDefaultsPending() || comparisonPending() || studyJob.mode || preparation || activeJob || settingsResetState.busy || (job && ["running", "waiting", "cancelling"].includes(job.status))) {
+    throw new ToolError("BUSY", "Wait for or cancel the active generation, experiment, queued actions, or creation job before changing this setup.", {
+      generating: genStatus.active, experiment: studyJob.mode, pending: pendingActions.queue.length, saving_settings: sessionDefaultsPending(), manifoldJob: job?.id ?? null, preparation, job: activeJob?.id ?? null,
     });
   }
 }

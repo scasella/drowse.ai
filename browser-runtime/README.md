@@ -470,9 +470,32 @@ node scripts/melatonin-model-check.mjs --reference MODEL_ID=REFERENCE_DIR
 node scripts/melatonin-model-check.mjs --perf MODEL_ID=MODEL_DIR --reuse MODEL_ID=MODEL_DIR
 # the app's backend, end to end: load, steer, fork, probe, read units, fit
 node scripts/melatonin-app-check.mjs --spec RELEASE_SPEC.json --model MODEL_ID
+# a paired study, layer omission and held-out calibration with a local model and core pack
+node scripts/melatonin-app-check.mjs --spec RELEASE_SPEC.json --model gemma3-270m-instruct \
+  --channel chrome --compare --max-tokens 96 --out /tmp/drowse-check.json \
+  --prompt "Explain why a cat might push a mug off the table. Answer in one sentence."
 # a chat family's prompts against its own template
 python3 ../browser-runtime/prompt_goldens.py TOKENIZER_DIR GRAMMAR GOLDENS.json
 node scripts/prompt-goldens-check.mjs TOKENIZER_DIR GOLDENS.json
+```
+
+`--compare` reads the same release spec. The model and its core pack suffice.
+It verifies that removing the only active layer reproduces the original logits
+for the observed tokens and that the conversation is unchanged. Chat models
+also run the ten examples from `src/lib/compare/formal-openings.json`.
+The recorded page in `webui/src/report/gemma3-270m.json` contains only the
+`comparison` and `calibration` objects from the first Gemma result in `models`.
+It is an example, so no test demands identical text on different devices.
+
+To exercise the full download and worker path, run the following from `webui/`
+in an isolated browser on a WebGPU machine. It downloads Gemma from the public
+catalog, stops and restarts a comparison, opens both HTML downloads, imports a
+setup and runs calibration offline. Set `DROWSE_TEST_PAGES=1` as well to check
+this fork’s public deployment. Ordinary tests use small fixtures and the recorded
+report, with no model downloads.
+
+```bash
+DROWSE_TEST_WEBGPU=1 PLAYWRIGHT_CHANNEL=chrome npm run test:e2e -- e2e/compare.spec.ts --workers=1
 ```
 
 `--reference` replays a greedy reply that Transformers wrote: the prompt's ids, every token and

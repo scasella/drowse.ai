@@ -16,8 +16,8 @@ test("room tabs, the model pill and the drowse mark move between rooms", async (
   await openLayoutWorkbench(page);
   const tabs = page.getByRole("navigation", { name: "Rooms", exact: true });
   // The layout fixture reads units (units/fixtureUnits.ts), so the Units room is there.
-  await expect(tabs.getByRole("button")).toHaveText(["Workbench", "Units", "Lens", "Probes", "Artifacts", "Model"]);
-  for (const room of ["Units", "Lens", "Probes", "Artifacts", "Workbench"]) {
+  await expect(tabs.getByRole("button")).toHaveText(["Workbench", "Compare", "Units", "Lens", "Probes", "Artifacts", "Model"]);
+  for (const room of ["Compare", "Units", "Lens", "Probes", "Artifacts", "Workbench"]) {
     await selectRoom(page, room);
     await expect(tabs.getByRole("button", { name: room, exact: true })).toHaveAttribute("aria-pressed", "true");
   }
@@ -35,7 +35,7 @@ test("a phone reaches every room from the row under the header", async ({ page }
   const rooms = page.getByRole("navigation", { name: "Rooms", exact: true });
   await expect(rooms).toHaveCount(1);
   expect((await rooms.boundingBox())!.y).toBeGreaterThanOrEqual((await page.getByRole("banner").boundingBox())!.height - 1);
-  for (const room of ["Units", "Lens", "Probes", "Artifacts", "Workbench"]) {
+  for (const room of ["Compare", "Units", "Lens", "Probes", "Artifacts", "Workbench"]) {
     await selectRoom(page, room);
     // The chosen room's tab is brought into the row's view.
     await expect(rooms.getByRole("button", { name: room, exact: true })).toBeInViewport({ ratio: 1 });
