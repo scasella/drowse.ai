@@ -43,7 +43,7 @@ let chosenGroup: string | null = null;
 const selectedGroup = (): string => chosenGroup ?? (workspace ? workspace.session()?.is_base_model ? "raw" : "chat" : shell ? "models" : "chat");
 /** Long enough for most answers, short enough that no client gives up on the call. */
 const WAIT = { type: "integer", minimum: 0, maximum: 50 };
-const toolGroups = ["chat", "raw", "steering", "saved", "appearance", "models", "artifacts", "templates", "profiles", "conversation", "analysis", "neurons", "instruments", "files", "interface", "authoring", "witness"];
+const toolGroups = ["chat", "raw", "steering", "saved", "appearance", "models", "artifacts", "templates", "profiles", "conversation", "analysis", "experiments", "neurons", "instruments", "files", "interface", "authoring", "witness"];
 const alwaysVisible = new Set(["drowse_navigate", "drowse_read_workspace"]);
 
 function groupTools(tools: AppTool[]): AppTool[] {
@@ -94,7 +94,7 @@ function foundationTools(): AppTool[] {
     })),
     {
       name: "drowse_select_tool_group", title: "Select available tool group", group: "context", scope: "public", annotations: { readOnlyHint: false },
-      description: "Expose a task's typed tools for native discovery. The complete action catalogue remains in drowse_list_actions. Selecting a group only changes discovery, not app settings or navigation. Use chat for pirate prompting; steering for activation controls; saved for chat naming/backups; raw for base-model continuation. Discover tools again after selection.",
+      description: "Expose a task's typed tools for native discovery. The complete action catalogue remains in drowse_list_actions. Selecting a group only changes discovery, not app settings or navigation. Use chat for pirate prompting, steering for activation controls, experiments for Compare and calibration, profiles for probes, saved for chat backups and raw for base-model continuation. Discover tools again after selection.",
       inputSchema: objectSchema({ group: { type: "string", enum: toolGroups } }, ["group"]),
       execute: async input => { chosenGroup = input.group as string; await adapter!.refresh(); return { selected_group: chosenGroup, actions: adapter!.list().filter(tool => tool.group === chosenGroup) }; },
     },

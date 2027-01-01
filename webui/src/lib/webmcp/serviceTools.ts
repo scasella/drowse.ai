@@ -230,7 +230,7 @@ function studyTools(): AppTool[] {
     other: nonblank("One competing literal opening. Neither opening can be a prefix of the other.", 256),
   }, ["split", "kind", "prompt", "preferred", "other"]);
   function study(method: "compare" | "calibrate", { name }: { name: string }, description: string, inputSchema: InputSchema) {
-    return tool({ name, description, inputSchema, group: "analysis", services: ["verify." + method],
+    return tool({ name, description, inputSchema, group: "experiments", services: ["verify." + method],
       available: ctx => !ctx.runtime?.verify?.[method] ? "This model runtime has no paired experiments."
         : method === "calibrate" && ctx.session?.is_base_model ? "Calibration needs a chat model." : null,
       execute(input, ctx) {
@@ -332,7 +332,7 @@ export function createServiceTools(revision?: () => string): AppTool[] {
         if (!input.probe && !input.selector) throw new ToolError("MISSING_TEACHER", "Choose a probe or fitted selector");
         return runtime(ctx).compiler!.distill(request(input));
       } }),
-    tool({ name: "drowse_backfill_probe", group: "analysis", services: ["compiler.backfill"], consequential: true,
+    tool({ name: "drowse_backfill_probe", group: "profiles", services: ["compiler.backfill"], consequential: true,
       available: ctx => ctx.runtime?.compiler ? null : "Probe backfill unavailable.",
       description: "Replay an attached geometry probe on recent Loom turns and update their saved readings.",
       inputSchema: objectSchema({ name, leaf_node_id: name, max_nodes: integer(1, 128) }, ["name"]),
@@ -340,7 +340,7 @@ export function createServiceTools(revision?: () => string): AppTool[] {
         ctx.assertWorkspaceIdle?.();
         return changed(ctx, "tree", () => runtime(ctx).compiler!.backfill(input.name as string, request(input, ["name"])));
       } }),
-    tool({ name: "drowse_probe_divergence", group: "analysis", services: ["compiler.divergence"], readOnly: true,
+    tool({ name: "drowse_probe_divergence", group: "profiles", services: ["compiler.divergence"], readOnly: true,
       available: ctx => ctx.runtime?.compiler ? null : "Divergence unavailable.",
       description: "Compare visible token probabilities with an oriented probe. Returns half-open spans, not truth labels.",
       inputSchema: objectSchema({ node_id: name, probe_name: name, mu: number, sigma: number,
@@ -540,7 +540,7 @@ function treeTools(): AppTool[] {
 function instrumentTools(): AppTool[] {
   const preparationsAvailable: AppTool["available"] = context => httpOnly!(context) ?? instrumentAvailability("preparations")!(context);
   return [
-    tool({ name: "drowse_probe_geometry", group: "analysis", services: ["probes.geometry"], surfaces: ["probe_inspector"], readOnly: true,
+    tool({ name: "drowse_probe_geometry", group: "profiles", services: ["probes.geometry"], surfaces: ["probe_inspector"], readOnly: true,
       description: "Read an attached geometry probe's fitted coordinates, node geometry and layer evidence.", inputSchema: objectSchema({ name }, ["name"]), execute: (input, context) => runtime(context).probes.geometry(input.name as string) }),
     tool({ name: "drowse_instrument_sources", group: "instruments", services: ["instruments.sources"], readOnly: true, available: instrumentAvailability("sources"), description: "List a lens or SAE instrument's available sources and active-source provenance.",
       inputSchema: objectSchema({ family: sourceFamily }, ["family"]), execute: async (input, context) => { await requireInstrument(context, input.family as InstrumentFamily, "sources"); return runtime(context).instruments.sources(input.family as "lens" | "sae"); } }),

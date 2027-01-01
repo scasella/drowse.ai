@@ -100,9 +100,17 @@ try {
   await group(page, "artifacts");
   await invoke(page, "drowse_get_manifold", { namespace: "absent", name: "pirate" }, false);
   const catalogue = await invoke(page, "drowse_list_actions");
+  assert.ok(catalogue.data.groups.includes("experiments"));
   for (const name of catalogue.data.groups) {
     await group(page, name);
-    assert.ok(page.webmcp.tools().length <= 32, `${name}: tool count exceeds bounded discovery budget`);
+    const names = page.webmcp.tools().map(tool => tool.name);
+    assert.ok(names.length <= 32, `${name}: ${names.length} tools exceed the 32-tool discovery budget`);
+    if (name === "experiments") {
+      for (const action of ["drowse_compare_replies", "drowse_calibrate_steering"]) assert.ok(names.includes(action), action);
+    }
+    if (name === "profiles") {
+      for (const action of ["drowse_backfill_probe", "drowse_probe_divergence", "drowse_probe_geometry"]) assert.ok(names.includes(action), action);
+    }
     const state = await invoke(page, "drowse_get_state");
     assert.deepEqual(state.data.webmcp.registration_errors, [], `${name}: native schema registration must succeed`);
   }
